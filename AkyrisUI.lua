@@ -1050,9 +1050,17 @@ __AkyrisModules["core/Icons"] = function(require)
         return holder, ring, stroke, handle
     end
 
-    -- Build the signature Akyris crystal prism emblem (pure geometry!)
-    function Icons.BuildLogo(parent, accent, accent2, size)
+    -- Default Akyris Hub logo asset ID (overrideable via Window options.Logo)
+    Icons.DefaultLogo = "rbxassetid://84421264143743"
+
+    -- Build the Akyris Hub emblem using asset 84421264143743 with a subtle multi-stop gradient halo
+    function Icons.BuildLogo(parent, accent, accent2, size, customLogo, accent3)
         size = size or 22
+        local logoId = customLogo or Icons.DefaultLogo
+        if type(logoId) == "number" or (type(logoId) == "string" and logoId:match("^%d+$")) then
+            logoId = "rbxassetid://" .. tostring(logoId)
+        end
+
         local holder = Services.Create("Frame", {
             Name = "AkyrisLogo",
             BackgroundTransparency = 1,
@@ -1062,41 +1070,46 @@ __AkyrisModules["core/Icons"] = function(require)
             Parent = parent,
         })
 
-        -- Outer rotated diamond facet
-        local outer = Services.Create("Frame", {
+        -- Subtle rounded multi-stop gradient glow backing behind the logo
+        local glowBg = Services.Create("Frame", {
+            Name = "LogoGlow",
             AnchorPoint = Vector2.new(0.5, 0.5),
             Position = UDim2.fromScale(0.5, 0.5),
-            Size = UDim2.fromScale(0.72, 0.72),
-            Rotation = 45,
-            BackgroundColor3 = accent,
+            Size = UDim2.fromScale(1, 1),
+            BackgroundColor3 = accent or Color3.fromRGB(139, 92, 246),
+            BackgroundTransparency = 0.78,
             BorderSizePixel = 0,
+            ZIndex = 1,
             Parent = holder,
         }, {
-            Services.Corner(math.max(3, math.floor(size * 0.18))),
+            Services.Corner(math.max(4, math.floor(size * 0.28))),
             Services.Create("UIGradient", {
                 Color = ColorSequence.new({
-                    ColorSequenceKeypoint.new(0, accent),
-                    ColorSequenceKeypoint.new(1, accent2 or accent),
+                    ColorSequenceKeypoint.new(0, accent or Color3.fromRGB(139, 92, 246)),
+                    ColorSequenceKeypoint.new(0.5, accent2 or accent or Color3.fromRGB(56, 189, 248)),
+                    ColorSequenceKeypoint.new(1, accent3 or accent2 or Color3.fromRGB(236, 72, 153)),
                 }),
                 Rotation = 45,
             }),
         })
 
-        -- Inner crisp negative crystal core
-        local inner = Services.Create("Frame", {
+        -- Crisp rounded logo image (true colors preserved)
+        local img = Services.Create("ImageLabel", {
+            Name = "LogoImage",
             AnchorPoint = Vector2.new(0.5, 0.5),
             Position = UDim2.fromScale(0.5, 0.5),
-            Size = UDim2.fromScale(0.36, 0.36),
-            Rotation = 45,
-            BackgroundColor3 = Color3.fromRGB(255, 255, 255),
-            BackgroundTransparency = 0.12,
-            BorderSizePixel = 0,
+            Size = UDim2.fromScale(0.94, 0.94),
+            BackgroundTransparency = 1,
+            Image = logoId,
+            ImageColor3 = Color3.fromRGB(255, 255, 255),
+            ScaleType = Enum.ScaleType.Fit,
+            ZIndex = 2,
             Parent = holder,
         }, {
-            Services.Corner(math.max(2, math.floor(size * 0.08))),
+            Services.Corner(math.max(3, math.floor(size * 0.24))),
         })
 
-        return holder, outer, inner
+        return holder, glowBg, img
     end
 
     -- Resolves an icon specifier (asset ID, URL, or alias) into a clean UI element inside parent
@@ -1162,9 +1175,9 @@ end
 -- ── Module: core/Themes ─────────────────────────────────────────
 __AkyrisModules["core/Themes"] = function(require)
     --[[
-        Akyris UI — Theme Engine
-        6 handcrafted palettes with live reactive property binding so changing theme
-        or accent color updates every visible surface smoothly in real time.
+        Akyris Hub UI — Theme & Multi-Stop Gradient Engine (Private / Internal)
+        10 handcrafted palettes with 3-stop aurora gradients (Accent → Secondary → Tertiary)
+        and live reactive binding so theme/accent switches re-tint every surface & gradient.
     ]]
 
     local Services = require("core/Services")
@@ -1172,11 +1185,40 @@ __AkyrisModules["core/Themes"] = function(require)
 
     local Themes = {}
 
+    function Themes.GradientSequence(theme)
+        local a1 = theme.Accent or Color3.fromRGB(139, 92, 246)
+        local a2 = theme.AccentSecondary or Color3.fromRGB(56, 189, 248)
+        local a3 = theme.AccentTertiary or a2
+        return ColorSequence.new({
+            ColorSequenceKeypoint.new(0, a1),
+            ColorSequenceKeypoint.new(0.5, a2),
+            ColorSequenceKeypoint.new(1, a3),
+        })
+    end
+
+    function Themes.ApplyGradient(instance, themeMgr, rotation)
+        if not instance or not themeMgr then
+            return nil
+        end
+        local grad = Services.Create("UIGradient", {
+            Color = Themes.GradientSequence(themeMgr.Current),
+            Rotation = rotation or 0,
+            Parent = instance,
+        })
+        themeMgr:Listen(function(cur)
+            if grad and grad.Parent then
+                grad.Color = Themes.GradientSequence(cur)
+            end
+        end)
+        return grad
+    end
+
     Themes.Presets = {
         ["Obsidian Glass"] = {
             Name = "Obsidian Glass",
-            Accent = Color3.fromRGB(139, 92, 246),      -- Electric Violet
+            Accent = Color3.fromRGB(139, 92, 246),          -- Electric Violet
             AccentSecondary = Color3.fromRGB(56, 189, 248), -- Ice Cyan
+            AccentTertiary = Color3.fromRGB(236, 72, 153),  -- Orchid Pink
             AccentHover = Color3.fromRGB(157, 118, 250),
             AccentDark = Color3.fromRGB(76, 48, 150),
 
@@ -1205,10 +1247,44 @@ __AkyrisModules["core/Themes"] = function(require)
             GlowTransparency = 0.82,
         },
 
+        ["Aurora Prism"] = {
+            Name = "Aurora Prism",
+            Accent = Color3.fromRGB(99, 102, 241),          -- Electric Indigo
+            AccentSecondary = Color3.fromRGB(34, 211, 238), -- Neon Cyan
+            AccentTertiary = Color3.fromRGB(52, 211, 153),  -- Mint Emerald
+            AccentHover = Color3.fromRGB(129, 140, 248),
+            AccentDark = Color3.fromRGB(55, 48, 163),
+
+            Background = Color3.fromRGB(8, 12, 18),
+            Sidebar = Color3.fromRGB(11, 16, 25),
+            Topbar = Color3.fromRGB(12, 18, 28),
+            Surface = Color3.fromRGB(16, 23, 36),
+            SurfaceElevated = Color3.fromRGB(22, 31, 48),
+            SurfaceHover = Color3.fromRGB(29, 41, 62),
+            Input = Color3.fromRGB(11, 17, 26),
+
+            Border = Color3.fromRGB(165, 243, 252),
+            BorderTransparency = 0.89,
+            BorderStrongTransparency = 0.75,
+
+            Text = Color3.fromRGB(240, 253, 255),
+            TextMuted = Color3.fromRGB(152, 178, 200),
+            TextDim = Color3.fromRGB(96, 124, 148),
+
+            Success = Color3.fromRGB(52, 211, 153),
+            Warning = Color3.fromRGB(251, 191, 36),
+            Danger = Color3.fromRGB(251, 113, 133),
+            Info = Color3.fromRGB(34, 211, 238),
+
+            GlassTransparency = 0.08,
+            GlowTransparency = 0.80,
+        },
+
         ["Cyber Violet"] = {
             Name = "Cyber Violet",
-            Accent = Color3.fromRGB(217, 70, 239),
-            AccentSecondary = Color3.fromRGB(129, 140, 248),
+            Accent = Color3.fromRGB(217, 70, 239),          -- Neon Fuchsia
+            AccentSecondary = Color3.fromRGB(129, 140, 248),-- Indigo Pulse
+            AccentTertiary = Color3.fromRGB(56, 189, 248),  -- Electric Sky
             AccentHover = Color3.fromRGB(232, 105, 248),
             AccentDark = Color3.fromRGB(112, 26, 117),
 
@@ -1237,10 +1313,110 @@ __AkyrisModules["core/Themes"] = function(require)
             GlowTransparency = 0.79,
         },
 
+        ["Sunset Vapor"] = {
+            Name = "Sunset Vapor",
+            Accent = Color3.fromRGB(251, 113, 133),         -- Coral Pink
+            AccentSecondary = Color3.fromRGB(245, 158, 11), -- Warm Amber
+            AccentTertiary = Color3.fromRGB(168, 85, 247),  -- Violet Dusk
+            AccentHover = Color3.fromRGB(253, 144, 160),
+            AccentDark = Color3.fromRGB(136, 19, 55),
+
+            Background = Color3.fromRGB(15, 10, 16),
+            Sidebar = Color3.fromRGB(20, 14, 22),
+            Topbar = Color3.fromRGB(22, 15, 24),
+            Surface = Color3.fromRGB(29, 20, 32),
+            SurfaceElevated = Color3.fromRGB(39, 26, 42),
+            SurfaceHover = Color3.fromRGB(50, 34, 54),
+            Input = Color3.fromRGB(20, 13, 21),
+
+            Border = Color3.fromRGB(253, 186, 116),
+            BorderTransparency = 0.89,
+            BorderStrongTransparency = 0.75,
+
+            Text = Color3.fromRGB(255, 245, 240),
+            TextMuted = Color3.fromRGB(196, 164, 172),
+            TextDim = Color3.fromRGB(136, 104, 116),
+
+            Success = Color3.fromRGB(52, 211, 153),
+            Warning = Color3.fromRGB(251, 191, 36),
+            Danger = Color3.fromRGB(244, 63, 94),
+            Info = Color3.fromRGB(168, 85, 247),
+
+            GlassTransparency = 0.07,
+            GlowTransparency = 0.79,
+        },
+
+        ["Neon Tokyo"] = {
+            Name = "Neon Tokyo",
+            Accent = Color3.fromRGB(236, 72, 153),          -- Hot Magenta
+            AccentSecondary = Color3.fromRGB(139, 92, 246), -- Electric Purple
+            AccentTertiary = Color3.fromRGB(6, 182, 212),   -- Cyber Cyan
+            AccentHover = Color3.fromRGB(244, 114, 182),
+            AccentDark = Color3.fromRGB(131, 24, 67),
+
+            Background = Color3.fromRGB(9, 8, 17),
+            Sidebar = Color3.fromRGB(13, 11, 24),
+            Topbar = Color3.fromRGB(15, 12, 27),
+            Surface = Color3.fromRGB(21, 17, 36),
+            SurfaceElevated = Color3.fromRGB(29, 23, 49),
+            SurfaceHover = Color3.fromRGB(39, 31, 64),
+            Input = Color3.fromRGB(13, 11, 24),
+
+            Border = Color3.fromRGB(249, 168, 212),
+            BorderTransparency = 0.88,
+            BorderStrongTransparency = 0.73,
+
+            Text = Color3.fromRGB(253, 242, 248),
+            TextMuted = Color3.fromRGB(178, 158, 206),
+            TextDim = Color3.fromRGB(118, 98, 148),
+
+            Success = Color3.fromRGB(45, 212, 191),
+            Warning = Color3.fromRGB(251, 191, 36),
+            Danger = Color3.fromRGB(244, 63, 94),
+            Info = Color3.fromRGB(6, 182, 212),
+
+            GlassTransparency = 0.07,
+            GlowTransparency = 0.77,
+        },
+
+        ["Royal Gold"] = {
+            Name = "Royal Gold",
+            Accent = Color3.fromRGB(251, 191, 36),          -- Rich Gold
+            AccentSecondary = Color3.fromRGB(249, 115, 22), -- Molten Amber
+            AccentTertiary = Color3.fromRGB(225, 29, 72),   -- Ruby Crimson
+            AccentHover = Color3.fromRGB(252, 211, 77),
+            AccentDark = Color3.fromRGB(146, 64, 14),
+
+            Background = Color3.fromRGB(13, 11, 9),
+            Sidebar = Color3.fromRGB(18, 15, 12),
+            Topbar = Color3.fromRGB(20, 17, 13),
+            Surface = Color3.fromRGB(27, 22, 18),
+            SurfaceElevated = Color3.fromRGB(36, 29, 23),
+            SurfaceHover = Color3.fromRGB(47, 38, 30),
+            Input = Color3.fromRGB(18, 15, 12),
+
+            Border = Color3.fromRGB(253, 230, 138),
+            BorderTransparency = 0.89,
+            BorderStrongTransparency = 0.75,
+
+            Text = Color3.fromRGB(255, 251, 235),
+            TextMuted = Color3.fromRGB(196, 176, 148),
+            TextDim = Color3.fromRGB(136, 116, 92),
+
+            Success = Color3.fromRGB(52, 211, 153),
+            Warning = Color3.fromRGB(251, 191, 36),
+            Danger = Color3.fromRGB(244, 63, 94),
+            Info = Color3.fromRGB(251, 146, 60),
+
+            GlassTransparency = 0.08,
+            GlowTransparency = 0.80,
+        },
+
         ["Midnight Ocean"] = {
             Name = "Midnight Ocean",
             Accent = Color3.fromRGB(56, 189, 248),
             AccentSecondary = Color3.fromRGB(45, 212, 191),
+            AccentTertiary = Color3.fromRGB(129, 140, 248),
             AccentHover = Color3.fromRGB(98, 206, 252),
             AccentDark = Color3.fromRGB(14, 90, 130),
 
@@ -1273,6 +1449,7 @@ __AkyrisModules["core/Themes"] = function(require)
             Name = "Emerald Frost",
             Accent = Color3.fromRGB(16, 185, 129),
             AccentSecondary = Color3.fromRGB(45, 212, 191),
+            AccentTertiary = Color3.fromRGB(56, 189, 248),
             AccentHover = Color3.fromRGB(52, 211, 153),
             AccentDark = Color3.fromRGB(6, 95, 70),
 
@@ -1305,6 +1482,7 @@ __AkyrisModules["core/Themes"] = function(require)
             Name = "Crimson Core",
             Accent = Color3.fromRGB(244, 63, 94),
             AccentSecondary = Color3.fromRGB(251, 146, 60),
+            AccentTertiary = Color3.fromRGB(192, 38, 211),
             AccentHover = Color3.fromRGB(251, 113, 133),
             AccentDark = Color3.fromRGB(136, 19, 55),
 
@@ -1337,6 +1515,7 @@ __AkyrisModules["core/Themes"] = function(require)
             Name = "Solar Light",
             Accent = Color3.fromRGB(99, 102, 241),
             AccentSecondary = Color3.fromRGB(14, 165, 233),
+            AccentTertiary = Color3.fromRGB(236, 72, 153),
             AccentHover = Color3.fromRGB(129, 140, 248),
             AccentDark = Color3.fromRGB(67, 56, 202),
 
@@ -1368,7 +1547,11 @@ __AkyrisModules["core/Themes"] = function(require)
 
     Themes.Order = {
         "Obsidian Glass",
+        "Aurora Prism",
         "Cyber Violet",
+        "Sunset Vapor",
+        "Neon Tokyo",
+        "Royal Gold",
         "Midnight Ocean",
         "Emerald Frost",
         "Crimson Core",
@@ -1428,7 +1611,6 @@ __AkyrisModules["core/Themes"] = function(require)
             local dead = {}
             for i, b in ipairs(self._bindings) do
                 if not b.instance or not b.instance.Parent then
-                    -- Keep bindings for elements that may be temporarily hidden, prune only Destroyed
                     local ok = pcall(function()
                         return b.instance.ClassName
                     end)
@@ -1486,7 +1668,7 @@ __AkyrisModules["core/Themes"] = function(require)
             return true
         end
 
-        function manager:SetAccent(color, secondary)
+        function manager:SetAccent(color, secondary, tertiary)
             if typeof(color) ~= "Color3" then
                 return
             end
@@ -1497,7 +1679,12 @@ __AkyrisModules["core/Themes"] = function(require)
             if typeof(secondary) == "Color3" then
                 self.Current.AccentSecondary = secondary
             else
-                self.Current.AccentSecondary = Color3.fromHSV((h + 0.14) % 1, math.clamp(s * 0.9, 0, 1), math.clamp(v * 1.05, 0, 1))
+                self.Current.AccentSecondary = Color3.fromHSV((h + 0.11) % 1, math.clamp(s * 0.92, 0, 1), math.clamp(v * 1.05, 0, 1))
+            end
+            if typeof(tertiary) == "Color3" then
+                self.Current.AccentTertiary = tertiary
+            else
+                self.Current.AccentTertiary = Color3.fromHSV((h + 0.23) % 1, math.clamp(s * 0.90, 0, 1), math.clamp(v * 1.05, 0, 1))
             end
             self:Apply(true)
         end
@@ -2556,7 +2743,7 @@ __AkyrisModules["features/KeySystem"] = function(require)
 
         -- Ambient glow top gradient strip
         Services.Create("Frame", {
-            BackgroundColor3 = theme.Accent,
+            BackgroundColor3 = Color3.fromRGB(255, 255, 255),
             BorderSizePixel = 0,
             Size = UDim2.new(1, 0, 0, 3),
             ZIndex = 953,
@@ -2565,7 +2752,8 @@ __AkyrisModules["features/KeySystem"] = function(require)
             Services.Create("UIGradient", {
                 Color = ColorSequence.new({
                     ColorSequenceKeypoint.new(0, theme.Accent),
-                    ColorSequenceKeypoint.new(1, theme.AccentSecondary),
+                    ColorSequenceKeypoint.new(0.5, theme.AccentSecondary),
+                    ColorSequenceKeypoint.new(1, theme.AccentTertiary or theme.AccentSecondary),
                 }),
             }),
         })
@@ -2601,7 +2789,7 @@ __AkyrisModules["features/KeySystem"] = function(require)
             Services.Corner(10),
         })
         Services.Stroke(theme.Accent, 1, 0.58).Parent = logoWrap
-        Icons.BuildLogo(logoWrap, theme.Accent, theme.AccentSecondary, 22)
+        Icons.BuildLogo(logoWrap, theme.Accent, theme.AccentSecondary, 30, options.Logo, theme.AccentTertiary)
 
         local titleCol = Services.Create("Frame", {
             BackgroundTransparency = 1,
@@ -3071,7 +3259,7 @@ __AkyrisModules["features/KeybindHUD"] = function(require)
             ZIndex = 742,
             Parent = header,
         })
-        Icons.BuildLogo(icoWrap, themeMgr.Current.Accent, themeMgr.Current.AccentSecondary, 12)
+        Icons.BuildLogo(icoWrap, themeMgr.Current.Accent, themeMgr.Current.AccentSecondary, 16, nil, themeMgr.Current.AccentTertiary)
 
         local hTitle = Services.Create("TextLabel", {
             BackgroundTransparency = 1,
@@ -3306,7 +3494,7 @@ __AkyrisModules["features/Loader"] = function(require)
         -- Top gradient sheen
         Services.Create("Frame", {
             Size = UDim2.new(1, 0, 0, 3),
-            BackgroundColor3 = theme.Accent,
+            BackgroundColor3 = Color3.fromRGB(255, 255, 255),
             BorderSizePixel = 0,
             ZIndex = 963,
             Parent = card,
@@ -3314,7 +3502,8 @@ __AkyrisModules["features/Loader"] = function(require)
             Services.Create("UIGradient", {
                 Color = ColorSequence.new({
                     ColorSequenceKeypoint.new(0, theme.Accent),
-                    ColorSequenceKeypoint.new(1, theme.AccentSecondary),
+                    ColorSequenceKeypoint.new(0.5, theme.AccentSecondary),
+                    ColorSequenceKeypoint.new(1, theme.AccentTertiary or theme.AccentSecondary),
                 }),
             }),
         })
@@ -3330,7 +3519,7 @@ __AkyrisModules["features/Loader"] = function(require)
             Services.Corner(12),
         })
         Services.Stroke(theme.Accent, 1, 0.55).Parent = logoBox
-        local logoHolder = Icons.BuildLogo(logoBox, theme.Accent, theme.AccentSecondary, 24)
+        local logoHolder = Icons.BuildLogo(logoBox, theme.Accent, theme.AccentSecondary, 36, options.Logo, theme.AccentTertiary)
 
         Services.Create("TextLabel", {
             BackgroundTransparency = 1,
@@ -3374,7 +3563,7 @@ __AkyrisModules["features/Loader"] = function(require)
 
         local fill = Services.Create("Frame", {
             Size = UDim2.fromScale(0, 1),
-            BackgroundColor3 = theme.Accent,
+            BackgroundColor3 = Color3.fromRGB(255, 255, 255),
             BorderSizePixel = 0,
             ZIndex = 963,
             Parent = track,
@@ -3383,7 +3572,8 @@ __AkyrisModules["features/Loader"] = function(require)
             Services.Create("UIGradient", {
                 Color = ColorSequence.new({
                     ColorSequenceKeypoint.new(0, theme.Accent),
-                    ColorSequenceKeypoint.new(1, theme.AccentSecondary),
+                    ColorSequenceKeypoint.new(0.5, theme.AccentSecondary),
+                    ColorSequenceKeypoint.new(1, theme.AccentTertiary or theme.AccentSecondary),
                 }),
             }),
         })
@@ -4277,7 +4467,28 @@ __AkyrisModules["components/Basic"] = function(require)
         }, {
             Services.Corner(10),
         })
-        themeMgr:Bind(btn, "BackgroundColor3", bgToken)
+        if style == "primary" or style == "accent" then
+            btn.BackgroundColor3 = Color3.fromRGB(255, 255, 255)
+            local btnGrad = Services.Create("UIGradient", {
+                Color = ColorSequence.new({
+                    ColorSequenceKeypoint.new(0, t.Accent),
+                    ColorSequenceKeypoint.new(0.5, t.AccentSecondary),
+                    ColorSequenceKeypoint.new(1, t.AccentTertiary or t.AccentSecondary),
+                }),
+                Rotation = 15,
+                Parent = btn,
+            })
+            themeMgr:Listen(function(cur)
+                btn.BackgroundColor3 = Color3.fromRGB(255, 255, 255)
+                btnGrad.Color = ColorSequence.new({
+                    ColorSequenceKeypoint.new(0, cur.Accent),
+                    ColorSequenceKeypoint.new(0.5, cur.AccentSecondary),
+                    ColorSequenceKeypoint.new(1, cur.AccentTertiary or cur.AccentSecondary),
+                })
+            end)
+        else
+            themeMgr:Bind(btn, "BackgroundColor3", bgToken)
+        end
 
         local stroke = Services.Stroke(
             style == "default" and t.Border or Color3.fromRGB(255, 255, 255),
@@ -4389,7 +4600,18 @@ __AkyrisModules["components/Basic"] = function(require)
 
         -- Hover / press scale feel
         local btnScale = Services.Create("UIScale", { Scale = 1, Parent = btn })
-        attachHover(btn, themeMgr, bgToken, bgHoverToken, style == "default" and stroke or nil)
+        if style == "primary" or style == "accent" then
+            btn.MouseEnter:Connect(function()
+                Animation.Tween(btn, { BackgroundTransparency = 0.12 }, "Fast")
+                Animation.Tween(stroke, { Transparency = 0.45 }, "Fast")
+            end)
+            btn.MouseLeave:Connect(function()
+                Animation.Tween(btn, { BackgroundTransparency = 0 }, "Fast")
+                Animation.Tween(stroke, { Transparency = 0.78 }, "Fast")
+            end)
+        else
+            attachHover(btn, themeMgr, bgToken, bgHoverToken, style == "default" and stroke or nil)
+        end
 
         local holding = false
         local holdToken = 0
@@ -5064,15 +5286,18 @@ __AkyrisModules["components/Interactive"] = function(require)
         local fillGrad = Services.Create("UIGradient", {
             Color = ColorSequence.new({
                 ColorSequenceKeypoint.new(0, t.Accent),
-                ColorSequenceKeypoint.new(1, t.AccentSecondary),
+                ColorSequenceKeypoint.new(0.5, t.AccentSecondary),
+                ColorSequenceKeypoint.new(1, t.AccentTertiary or t.AccentSecondary),
             }),
             Parent = fill,
         })
+        fill.BackgroundColor3 = Color3.fromRGB(255, 255, 255)
         themeMgr:Listen(function(cur)
-            fill.BackgroundColor3 = cur.Accent
+            fill.BackgroundColor3 = Color3.fromRGB(255, 255, 255)
             fillGrad.Color = ColorSequence.new({
                 ColorSequenceKeypoint.new(0, cur.Accent),
-                ColorSequenceKeypoint.new(1, cur.AccentSecondary),
+                ColorSequenceKeypoint.new(0.5, cur.AccentSecondary),
+                ColorSequenceKeypoint.new(1, cur.AccentTertiary or cur.AccentSecondary),
             })
         end)
 
@@ -6556,18 +6781,21 @@ __AkyrisModules["components/Extras"] = function(require)
         })
 
         if not customColor then
+            fill.BackgroundColor3 = Color3.fromRGB(255, 255, 255)
             local grad = Services.Create("UIGradient", {
                 Color = ColorSequence.new({
                     ColorSequenceKeypoint.new(0, t.Accent),
-                    ColorSequenceKeypoint.new(1, t.AccentSecondary),
+                    ColorSequenceKeypoint.new(0.5, t.AccentSecondary),
+                    ColorSequenceKeypoint.new(1, t.AccentTertiary or t.AccentSecondary),
                 }),
                 Parent = fill,
             })
             themeMgr:Listen(function(cur)
-                fill.BackgroundColor3 = cur.Accent
+                fill.BackgroundColor3 = Color3.fromRGB(255, 255, 255)
                 grad.Color = ColorSequence.new({
                     ColorSequenceKeypoint.new(0, cur.Accent),
-                    ColorSequenceKeypoint.new(1, cur.AccentSecondary),
+                    ColorSequenceKeypoint.new(0.5, cur.AccentSecondary),
+                    ColorSequenceKeypoint.new(1, cur.AccentTertiary or cur.AccentSecondary),
                 })
             end)
         end
@@ -6805,14 +7033,28 @@ __AkyrisModules["components/Extras"] = function(require)
             Name = "ActivePill",
             Size = UDim2.new(1 / count, 0, 1, 0),
             Position = UDim2.fromScale((selectedIdx - 1) / count, 0),
-            BackgroundColor3 = t.Accent,
+            BackgroundColor3 = Color3.fromRGB(255, 255, 255),
             BorderSizePixel = 0,
             ZIndex = 2,
             Parent = track,
         }, {
             Services.Corner(7),
         })
-        themeMgr:Bind(pill, "BackgroundColor3", "Accent")
+        local segGrad = Services.Create("UIGradient", {
+            Color = ColorSequence.new({
+                ColorSequenceKeypoint.new(0, t.Accent),
+                ColorSequenceKeypoint.new(0.5, t.AccentSecondary),
+                ColorSequenceKeypoint.new(1, t.AccentTertiary or t.AccentSecondary),
+            }),
+            Parent = pill,
+        })
+        themeMgr:Listen(function(cur)
+            segGrad.Color = ColorSequence.new({
+                ColorSequenceKeypoint.new(0, cur.Accent),
+                ColorSequenceKeypoint.new(0.5, cur.AccentSecondary),
+                ColorSequenceKeypoint.new(1, cur.AccentTertiary or cur.AccentSecondary),
+            })
+        end)
 
         local pillSpring = Animation.Spring.new((selectedIdx - 1) / count, 380, 28, function(xScale)
             pill.Position = UDim2.fromScale(xScale, 0)
@@ -7150,18 +7392,14 @@ __AkyrisModules["Akyris"] = function(require)
         local topSheen = Services.Create("Frame", {
             Name = "TopSheen",
             Size = UDim2.new(1, 0, 0, 2),
-            BackgroundColor3 = themeMgr.Current.Accent,
+            BackgroundColor3 = Color3.fromRGB(255, 255, 255),
             BackgroundTransparency = 0.25,
             BorderSizePixel = 0,
             ZIndex = 20,
             Parent = main,
         })
         local topSheenGrad = Services.Create("UIGradient", {
-            Color = ColorSequence.new({
-                ColorSequenceKeypoint.new(0, themeMgr.Current.Accent),
-                ColorSequenceKeypoint.new(0.5, themeMgr.Current.AccentSecondary),
-                ColorSequenceKeypoint.new(1, themeMgr.Current.Accent),
-            }),
+            Color = Themes.GradientSequence(themeMgr.Current),
             Transparency = NumberSequence.new({
                 NumberSequenceKeypoint.new(0, 0.85),
                 NumberSequenceKeypoint.new(0.5, 0.0),
@@ -7170,12 +7408,8 @@ __AkyrisModules["Akyris"] = function(require)
             Parent = topSheen,
         })
         themeMgr:Listen(function(cur)
-            topSheen.BackgroundColor3 = cur.Accent
-            topSheenGrad.Color = ColorSequence.new({
-                ColorSequenceKeypoint.new(0, cur.Accent),
-                ColorSequenceKeypoint.new(0.5, cur.AccentSecondary),
-                ColorSequenceKeypoint.new(1, cur.Accent),
-            })
+            topSheen.BackgroundColor3 = Color3.fromRGB(255, 255, 255)
+            topSheenGrad.Color = Themes.GradientSequence(cur)
         end)
 
         -- Living ambient glass orbs inside background
@@ -7206,8 +7440,19 @@ __AkyrisModules["Akyris"] = function(require)
             ZIndex = 10,
             Parent = orbLayer,
         }, { Services.Corner(999) })
+        local orb3 = Services.Create("Frame", {
+            AnchorPoint = Vector2.new(0.5, 0.5),
+            Position = UDim2.fromScale(0.55, 0.14),
+            Size = UDim2.fromOffset(220, 220),
+            BackgroundColor3 = themeMgr.Current.AccentTertiary or themeMgr.Current.AccentSecondary,
+            BackgroundTransparency = 0.95,
+            BorderSizePixel = 0,
+            ZIndex = 10,
+            Parent = orbLayer,
+        }, { Services.Corner(999) })
         themeMgr:Bind(orb1, "BackgroundColor3", "Accent")
         themeMgr:Bind(orb2, "BackgroundColor3", "AccentSecondary")
+        themeMgr:Bind(orb3, "BackgroundColor3", "AccentTertiary")
 
         local ambientEnabled = options.AmbientGlow ~= false
         local orbTime = 0
@@ -7219,6 +7464,7 @@ __AkyrisModules["Akyris"] = function(require)
                 orbTime += dt * 0.45
                 orb1.Position = UDim2.fromScale(0.18 + math.sin(orbTime) * 0.05, 0.22 + math.cos(orbTime * 0.8) * 0.05)
                 orb2.Position = UDim2.fromScale(0.82 + math.cos(orbTime * 0.9) * 0.05, 0.76 + math.sin(orbTime * 0.7) * 0.05)
+                orb3.Position = UDim2.fromScale(0.54 + math.sin(orbTime * 0.65) * 0.08, 0.18 + math.cos(orbTime * 1.05) * 0.05)
             end)
         end
 
@@ -7273,7 +7519,7 @@ __AkyrisModules["Akyris"] = function(require)
         local logoStroke = Services.Stroke(themeMgr.Current.Accent, 1, 0.62)
         logoStroke.Parent = logoBox
         themeMgr:Bind(logoStroke, "Color", "Accent")
-        local _, logoOuter = Icons.BuildLogo(logoBox, themeMgr.Current.Accent, themeMgr.Current.AccentSecondary, 18)
+        local _, logoOuter = Icons.BuildLogo(logoBox, themeMgr.Current.Accent, themeMgr.Current.AccentSecondary, 24, options.Logo, themeMgr.Current.AccentTertiary)
         themeMgr:Bind(logoOuter, "BackgroundColor3", "Accent")
 
         local titleWrap = Services.Create("Frame", {
@@ -7515,7 +7761,7 @@ __AkyrisModules["Akyris"] = function(require)
             Name = "ActiveTabBar",
             Position = UDim2.fromOffset(4, 18),
             Size = UDim2.fromOffset(3, 20),
-            BackgroundColor3 = themeMgr.Current.Accent,
+            BackgroundColor3 = Color3.fromRGB(255, 255, 255),
             BorderSizePixel = 0,
             Visible = false,
             ZIndex = 15,
@@ -7523,7 +7769,7 @@ __AkyrisModules["Akyris"] = function(require)
         }, {
             Services.Corner(99),
         })
-        themeMgr:Bind(activeBar, "BackgroundColor3", "Accent")
+        Themes.ApplyGradient(activeBar, themeMgr, 90)
 
         local activeBarSpring = Animation.Spring.new(18, 360, 28, function(y)
             activeBar.Position = UDim2.fromOffset(4, math.floor(y + 0.5))
@@ -7734,7 +7980,7 @@ __AkyrisModules["Akyris"] = function(require)
             ZIndex = 801,
             Parent = miniPill,
         })
-        Icons.BuildLogo(miniLogoWrap, themeMgr.Current.Accent, themeMgr.Current.AccentSecondary, 18)
+        Icons.BuildLogo(miniLogoWrap, themeMgr.Current.Accent, themeMgr.Current.AccentSecondary, 22, options.Logo, themeMgr.Current.AccentTertiary)
 
         local miniText = Services.Create("TextLabel", {
             BackgroundTransparency = 1,
@@ -7802,7 +8048,7 @@ __AkyrisModules["Akyris"] = function(require)
             ZIndex = 751,
             Parent = watermark,
         })
-        Icons.BuildLogo(wmLogo, themeMgr.Current.Accent, themeMgr.Current.AccentSecondary, 14)
+        Icons.BuildLogo(wmLogo, themeMgr.Current.Accent, themeMgr.Current.AccentSecondary, 18, options.Logo, themeMgr.Current.AccentTertiary)
 
         local wmLabel = Services.Create("TextLabel", {
             BackgroundTransparency = 1,

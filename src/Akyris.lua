@@ -242,18 +242,14 @@ function Akyris:CreateWindow(options)
     local topSheen = Services.Create("Frame", {
         Name = "TopSheen",
         Size = UDim2.new(1, 0, 0, 2),
-        BackgroundColor3 = themeMgr.Current.Accent,
+        BackgroundColor3 = Color3.fromRGB(255, 255, 255),
         BackgroundTransparency = 0.25,
         BorderSizePixel = 0,
         ZIndex = 20,
         Parent = main,
     })
     local topSheenGrad = Services.Create("UIGradient", {
-        Color = ColorSequence.new({
-            ColorSequenceKeypoint.new(0, themeMgr.Current.Accent),
-            ColorSequenceKeypoint.new(0.5, themeMgr.Current.AccentSecondary),
-            ColorSequenceKeypoint.new(1, themeMgr.Current.Accent),
-        }),
+        Color = Themes.GradientSequence(themeMgr.Current),
         Transparency = NumberSequence.new({
             NumberSequenceKeypoint.new(0, 0.85),
             NumberSequenceKeypoint.new(0.5, 0.0),
@@ -262,12 +258,8 @@ function Akyris:CreateWindow(options)
         Parent = topSheen,
     })
     themeMgr:Listen(function(cur)
-        topSheen.BackgroundColor3 = cur.Accent
-        topSheenGrad.Color = ColorSequence.new({
-            ColorSequenceKeypoint.new(0, cur.Accent),
-            ColorSequenceKeypoint.new(0.5, cur.AccentSecondary),
-            ColorSequenceKeypoint.new(1, cur.Accent),
-        })
+        topSheen.BackgroundColor3 = Color3.fromRGB(255, 255, 255)
+        topSheenGrad.Color = Themes.GradientSequence(cur)
     end)
 
     -- Living ambient glass orbs inside background
@@ -298,8 +290,19 @@ function Akyris:CreateWindow(options)
         ZIndex = 10,
         Parent = orbLayer,
     }, { Services.Corner(999) })
+    local orb3 = Services.Create("Frame", {
+        AnchorPoint = Vector2.new(0.5, 0.5),
+        Position = UDim2.fromScale(0.55, 0.14),
+        Size = UDim2.fromOffset(220, 220),
+        BackgroundColor3 = themeMgr.Current.AccentTertiary or themeMgr.Current.AccentSecondary,
+        BackgroundTransparency = 0.95,
+        BorderSizePixel = 0,
+        ZIndex = 10,
+        Parent = orbLayer,
+    }, { Services.Corner(999) })
     themeMgr:Bind(orb1, "BackgroundColor3", "Accent")
     themeMgr:Bind(orb2, "BackgroundColor3", "AccentSecondary")
+    themeMgr:Bind(orb3, "BackgroundColor3", "AccentTertiary")
 
     local ambientEnabled = options.AmbientGlow ~= false
     local orbTime = 0
@@ -311,6 +314,7 @@ function Akyris:CreateWindow(options)
             orbTime += dt * 0.45
             orb1.Position = UDim2.fromScale(0.18 + math.sin(orbTime) * 0.05, 0.22 + math.cos(orbTime * 0.8) * 0.05)
             orb2.Position = UDim2.fromScale(0.82 + math.cos(orbTime * 0.9) * 0.05, 0.76 + math.sin(orbTime * 0.7) * 0.05)
+            orb3.Position = UDim2.fromScale(0.54 + math.sin(orbTime * 0.65) * 0.08, 0.18 + math.cos(orbTime * 1.05) * 0.05)
         end)
     end
 
@@ -365,7 +369,7 @@ function Akyris:CreateWindow(options)
     local logoStroke = Services.Stroke(themeMgr.Current.Accent, 1, 0.62)
     logoStroke.Parent = logoBox
     themeMgr:Bind(logoStroke, "Color", "Accent")
-    local _, logoOuter = Icons.BuildLogo(logoBox, themeMgr.Current.Accent, themeMgr.Current.AccentSecondary, 18)
+    local _, logoOuter = Icons.BuildLogo(logoBox, themeMgr.Current.Accent, themeMgr.Current.AccentSecondary, 24, options.Logo, themeMgr.Current.AccentTertiary)
     themeMgr:Bind(logoOuter, "BackgroundColor3", "Accent")
 
     local titleWrap = Services.Create("Frame", {
@@ -607,7 +611,7 @@ function Akyris:CreateWindow(options)
         Name = "ActiveTabBar",
         Position = UDim2.fromOffset(4, 18),
         Size = UDim2.fromOffset(3, 20),
-        BackgroundColor3 = themeMgr.Current.Accent,
+        BackgroundColor3 = Color3.fromRGB(255, 255, 255),
         BorderSizePixel = 0,
         Visible = false,
         ZIndex = 15,
@@ -615,7 +619,7 @@ function Akyris:CreateWindow(options)
     }, {
         Services.Corner(99),
     })
-    themeMgr:Bind(activeBar, "BackgroundColor3", "Accent")
+    Themes.ApplyGradient(activeBar, themeMgr, 90)
 
     local activeBarSpring = Animation.Spring.new(18, 360, 28, function(y)
         activeBar.Position = UDim2.fromOffset(4, math.floor(y + 0.5))
@@ -826,7 +830,7 @@ function Akyris:CreateWindow(options)
         ZIndex = 801,
         Parent = miniPill,
     })
-    Icons.BuildLogo(miniLogoWrap, themeMgr.Current.Accent, themeMgr.Current.AccentSecondary, 18)
+    Icons.BuildLogo(miniLogoWrap, themeMgr.Current.Accent, themeMgr.Current.AccentSecondary, 22, options.Logo, themeMgr.Current.AccentTertiary)
 
     local miniText = Services.Create("TextLabel", {
         BackgroundTransparency = 1,
@@ -894,7 +898,7 @@ function Akyris:CreateWindow(options)
         ZIndex = 751,
         Parent = watermark,
     })
-    Icons.BuildLogo(wmLogo, themeMgr.Current.Accent, themeMgr.Current.AccentSecondary, 14)
+    Icons.BuildLogo(wmLogo, themeMgr.Current.Accent, themeMgr.Current.AccentSecondary, 18, options.Logo, themeMgr.Current.AccentTertiary)
 
     local wmLabel = Services.Create("TextLabel", {
         BackgroundTransparency = 1,

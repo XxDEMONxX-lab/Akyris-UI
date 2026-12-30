@@ -107,18 +107,21 @@ function Extras.AddProgressBar(container, ctx, options)
     })
 
     if not customColor then
+        fill.BackgroundColor3 = Color3.fromRGB(255, 255, 255)
         local grad = Services.Create("UIGradient", {
             Color = ColorSequence.new({
                 ColorSequenceKeypoint.new(0, t.Accent),
-                ColorSequenceKeypoint.new(1, t.AccentSecondary),
+                ColorSequenceKeypoint.new(0.5, t.AccentSecondary),
+                ColorSequenceKeypoint.new(1, t.AccentTertiary or t.AccentSecondary),
             }),
             Parent = fill,
         })
         themeMgr:Listen(function(cur)
-            fill.BackgroundColor3 = cur.Accent
+            fill.BackgroundColor3 = Color3.fromRGB(255, 255, 255)
             grad.Color = ColorSequence.new({
                 ColorSequenceKeypoint.new(0, cur.Accent),
-                ColorSequenceKeypoint.new(1, cur.AccentSecondary),
+                ColorSequenceKeypoint.new(0.5, cur.AccentSecondary),
+                ColorSequenceKeypoint.new(1, cur.AccentTertiary or cur.AccentSecondary),
             })
         end)
     end
@@ -356,14 +359,28 @@ function Extras.AddSegmented(container, ctx, options)
         Name = "ActivePill",
         Size = UDim2.new(1 / count, 0, 1, 0),
         Position = UDim2.fromScale((selectedIdx - 1) / count, 0),
-        BackgroundColor3 = t.Accent,
+        BackgroundColor3 = Color3.fromRGB(255, 255, 255),
         BorderSizePixel = 0,
         ZIndex = 2,
         Parent = track,
     }, {
         Services.Corner(7),
     })
-    themeMgr:Bind(pill, "BackgroundColor3", "Accent")
+    local segGrad = Services.Create("UIGradient", {
+        Color = ColorSequence.new({
+            ColorSequenceKeypoint.new(0, t.Accent),
+            ColorSequenceKeypoint.new(0.5, t.AccentSecondary),
+            ColorSequenceKeypoint.new(1, t.AccentTertiary or t.AccentSecondary),
+        }),
+        Parent = pill,
+    })
+    themeMgr:Listen(function(cur)
+        segGrad.Color = ColorSequence.new({
+            ColorSequenceKeypoint.new(0, cur.Accent),
+            ColorSequenceKeypoint.new(0.5, cur.AccentSecondary),
+            ColorSequenceKeypoint.new(1, cur.AccentTertiary or cur.AccentSecondary),
+        })
+    end)
 
     local pillSpring = Animation.Spring.new((selectedIdx - 1) / count, 380, 28, function(xScale)
         pill.Position = UDim2.fromScale(xScale, 0)

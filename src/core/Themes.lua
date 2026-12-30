@@ -1,7 +1,7 @@
 --[[
-    Akyris UI — Theme Engine
-    6 handcrafted palettes with live reactive property binding so changing theme
-    or accent color updates every visible surface smoothly in real time.
+    Akyris Hub UI — Theme & Multi-Stop Gradient Engine (Private / Internal)
+    10 handcrafted palettes with 3-stop aurora gradients (Accent → Secondary → Tertiary)
+    and live reactive binding so theme/accent switches re-tint every surface & gradient.
 ]]
 
 local Services = require("core/Services")
@@ -9,11 +9,40 @@ local Animation = require("core/Animation")
 
 local Themes = {}
 
+function Themes.GradientSequence(theme)
+    local a1 = theme.Accent or Color3.fromRGB(139, 92, 246)
+    local a2 = theme.AccentSecondary or Color3.fromRGB(56, 189, 248)
+    local a3 = theme.AccentTertiary or a2
+    return ColorSequence.new({
+        ColorSequenceKeypoint.new(0, a1),
+        ColorSequenceKeypoint.new(0.5, a2),
+        ColorSequenceKeypoint.new(1, a3),
+    })
+end
+
+function Themes.ApplyGradient(instance, themeMgr, rotation)
+    if not instance or not themeMgr then
+        return nil
+    end
+    local grad = Services.Create("UIGradient", {
+        Color = Themes.GradientSequence(themeMgr.Current),
+        Rotation = rotation or 0,
+        Parent = instance,
+    })
+    themeMgr:Listen(function(cur)
+        if grad and grad.Parent then
+            grad.Color = Themes.GradientSequence(cur)
+        end
+    end)
+    return grad
+end
+
 Themes.Presets = {
     ["Obsidian Glass"] = {
         Name = "Obsidian Glass",
-        Accent = Color3.fromRGB(139, 92, 246),      -- Electric Violet
+        Accent = Color3.fromRGB(139, 92, 246),          -- Electric Violet
         AccentSecondary = Color3.fromRGB(56, 189, 248), -- Ice Cyan
+        AccentTertiary = Color3.fromRGB(236, 72, 153),  -- Orchid Pink
         AccentHover = Color3.fromRGB(157, 118, 250),
         AccentDark = Color3.fromRGB(76, 48, 150),
 
@@ -42,10 +71,44 @@ Themes.Presets = {
         GlowTransparency = 0.82,
     },
 
+    ["Aurora Prism"] = {
+        Name = "Aurora Prism",
+        Accent = Color3.fromRGB(99, 102, 241),          -- Electric Indigo
+        AccentSecondary = Color3.fromRGB(34, 211, 238), -- Neon Cyan
+        AccentTertiary = Color3.fromRGB(52, 211, 153),  -- Mint Emerald
+        AccentHover = Color3.fromRGB(129, 140, 248),
+        AccentDark = Color3.fromRGB(55, 48, 163),
+
+        Background = Color3.fromRGB(8, 12, 18),
+        Sidebar = Color3.fromRGB(11, 16, 25),
+        Topbar = Color3.fromRGB(12, 18, 28),
+        Surface = Color3.fromRGB(16, 23, 36),
+        SurfaceElevated = Color3.fromRGB(22, 31, 48),
+        SurfaceHover = Color3.fromRGB(29, 41, 62),
+        Input = Color3.fromRGB(11, 17, 26),
+
+        Border = Color3.fromRGB(165, 243, 252),
+        BorderTransparency = 0.89,
+        BorderStrongTransparency = 0.75,
+
+        Text = Color3.fromRGB(240, 253, 255),
+        TextMuted = Color3.fromRGB(152, 178, 200),
+        TextDim = Color3.fromRGB(96, 124, 148),
+
+        Success = Color3.fromRGB(52, 211, 153),
+        Warning = Color3.fromRGB(251, 191, 36),
+        Danger = Color3.fromRGB(251, 113, 133),
+        Info = Color3.fromRGB(34, 211, 238),
+
+        GlassTransparency = 0.08,
+        GlowTransparency = 0.80,
+    },
+
     ["Cyber Violet"] = {
         Name = "Cyber Violet",
-        Accent = Color3.fromRGB(217, 70, 239),
-        AccentSecondary = Color3.fromRGB(129, 140, 248),
+        Accent = Color3.fromRGB(217, 70, 239),          -- Neon Fuchsia
+        AccentSecondary = Color3.fromRGB(129, 140, 248),-- Indigo Pulse
+        AccentTertiary = Color3.fromRGB(56, 189, 248),  -- Electric Sky
         AccentHover = Color3.fromRGB(232, 105, 248),
         AccentDark = Color3.fromRGB(112, 26, 117),
 
@@ -74,10 +137,110 @@ Themes.Presets = {
         GlowTransparency = 0.79,
     },
 
+    ["Sunset Vapor"] = {
+        Name = "Sunset Vapor",
+        Accent = Color3.fromRGB(251, 113, 133),         -- Coral Pink
+        AccentSecondary = Color3.fromRGB(245, 158, 11), -- Warm Amber
+        AccentTertiary = Color3.fromRGB(168, 85, 247),  -- Violet Dusk
+        AccentHover = Color3.fromRGB(253, 144, 160),
+        AccentDark = Color3.fromRGB(136, 19, 55),
+
+        Background = Color3.fromRGB(15, 10, 16),
+        Sidebar = Color3.fromRGB(20, 14, 22),
+        Topbar = Color3.fromRGB(22, 15, 24),
+        Surface = Color3.fromRGB(29, 20, 32),
+        SurfaceElevated = Color3.fromRGB(39, 26, 42),
+        SurfaceHover = Color3.fromRGB(50, 34, 54),
+        Input = Color3.fromRGB(20, 13, 21),
+
+        Border = Color3.fromRGB(253, 186, 116),
+        BorderTransparency = 0.89,
+        BorderStrongTransparency = 0.75,
+
+        Text = Color3.fromRGB(255, 245, 240),
+        TextMuted = Color3.fromRGB(196, 164, 172),
+        TextDim = Color3.fromRGB(136, 104, 116),
+
+        Success = Color3.fromRGB(52, 211, 153),
+        Warning = Color3.fromRGB(251, 191, 36),
+        Danger = Color3.fromRGB(244, 63, 94),
+        Info = Color3.fromRGB(168, 85, 247),
+
+        GlassTransparency = 0.07,
+        GlowTransparency = 0.79,
+    },
+
+    ["Neon Tokyo"] = {
+        Name = "Neon Tokyo",
+        Accent = Color3.fromRGB(236, 72, 153),          -- Hot Magenta
+        AccentSecondary = Color3.fromRGB(139, 92, 246), -- Electric Purple
+        AccentTertiary = Color3.fromRGB(6, 182, 212),   -- Cyber Cyan
+        AccentHover = Color3.fromRGB(244, 114, 182),
+        AccentDark = Color3.fromRGB(131, 24, 67),
+
+        Background = Color3.fromRGB(9, 8, 17),
+        Sidebar = Color3.fromRGB(13, 11, 24),
+        Topbar = Color3.fromRGB(15, 12, 27),
+        Surface = Color3.fromRGB(21, 17, 36),
+        SurfaceElevated = Color3.fromRGB(29, 23, 49),
+        SurfaceHover = Color3.fromRGB(39, 31, 64),
+        Input = Color3.fromRGB(13, 11, 24),
+
+        Border = Color3.fromRGB(249, 168, 212),
+        BorderTransparency = 0.88,
+        BorderStrongTransparency = 0.73,
+
+        Text = Color3.fromRGB(253, 242, 248),
+        TextMuted = Color3.fromRGB(178, 158, 206),
+        TextDim = Color3.fromRGB(118, 98, 148),
+
+        Success = Color3.fromRGB(45, 212, 191),
+        Warning = Color3.fromRGB(251, 191, 36),
+        Danger = Color3.fromRGB(244, 63, 94),
+        Info = Color3.fromRGB(6, 182, 212),
+
+        GlassTransparency = 0.07,
+        GlowTransparency = 0.77,
+    },
+
+    ["Royal Gold"] = {
+        Name = "Royal Gold",
+        Accent = Color3.fromRGB(251, 191, 36),          -- Rich Gold
+        AccentSecondary = Color3.fromRGB(249, 115, 22), -- Molten Amber
+        AccentTertiary = Color3.fromRGB(225, 29, 72),   -- Ruby Crimson
+        AccentHover = Color3.fromRGB(252, 211, 77),
+        AccentDark = Color3.fromRGB(146, 64, 14),
+
+        Background = Color3.fromRGB(13, 11, 9),
+        Sidebar = Color3.fromRGB(18, 15, 12),
+        Topbar = Color3.fromRGB(20, 17, 13),
+        Surface = Color3.fromRGB(27, 22, 18),
+        SurfaceElevated = Color3.fromRGB(36, 29, 23),
+        SurfaceHover = Color3.fromRGB(47, 38, 30),
+        Input = Color3.fromRGB(18, 15, 12),
+
+        Border = Color3.fromRGB(253, 230, 138),
+        BorderTransparency = 0.89,
+        BorderStrongTransparency = 0.75,
+
+        Text = Color3.fromRGB(255, 251, 235),
+        TextMuted = Color3.fromRGB(196, 176, 148),
+        TextDim = Color3.fromRGB(136, 116, 92),
+
+        Success = Color3.fromRGB(52, 211, 153),
+        Warning = Color3.fromRGB(251, 191, 36),
+        Danger = Color3.fromRGB(244, 63, 94),
+        Info = Color3.fromRGB(251, 146, 60),
+
+        GlassTransparency = 0.08,
+        GlowTransparency = 0.80,
+    },
+
     ["Midnight Ocean"] = {
         Name = "Midnight Ocean",
         Accent = Color3.fromRGB(56, 189, 248),
         AccentSecondary = Color3.fromRGB(45, 212, 191),
+        AccentTertiary = Color3.fromRGB(129, 140, 248),
         AccentHover = Color3.fromRGB(98, 206, 252),
         AccentDark = Color3.fromRGB(14, 90, 130),
 
@@ -110,6 +273,7 @@ Themes.Presets = {
         Name = "Emerald Frost",
         Accent = Color3.fromRGB(16, 185, 129),
         AccentSecondary = Color3.fromRGB(45, 212, 191),
+        AccentTertiary = Color3.fromRGB(56, 189, 248),
         AccentHover = Color3.fromRGB(52, 211, 153),
         AccentDark = Color3.fromRGB(6, 95, 70),
 
@@ -142,6 +306,7 @@ Themes.Presets = {
         Name = "Crimson Core",
         Accent = Color3.fromRGB(244, 63, 94),
         AccentSecondary = Color3.fromRGB(251, 146, 60),
+        AccentTertiary = Color3.fromRGB(192, 38, 211),
         AccentHover = Color3.fromRGB(251, 113, 133),
         AccentDark = Color3.fromRGB(136, 19, 55),
 
@@ -174,6 +339,7 @@ Themes.Presets = {
         Name = "Solar Light",
         Accent = Color3.fromRGB(99, 102, 241),
         AccentSecondary = Color3.fromRGB(14, 165, 233),
+        AccentTertiary = Color3.fromRGB(236, 72, 153),
         AccentHover = Color3.fromRGB(129, 140, 248),
         AccentDark = Color3.fromRGB(67, 56, 202),
 
@@ -205,7 +371,11 @@ Themes.Presets = {
 
 Themes.Order = {
     "Obsidian Glass",
+    "Aurora Prism",
     "Cyber Violet",
+    "Sunset Vapor",
+    "Neon Tokyo",
+    "Royal Gold",
     "Midnight Ocean",
     "Emerald Frost",
     "Crimson Core",
@@ -265,7 +435,6 @@ function Themes.CreateManager(initialTheme)
         local dead = {}
         for i, b in ipairs(self._bindings) do
             if not b.instance or not b.instance.Parent then
-                -- Keep bindings for elements that may be temporarily hidden, prune only Destroyed
                 local ok = pcall(function()
                     return b.instance.ClassName
                 end)
@@ -323,7 +492,7 @@ function Themes.CreateManager(initialTheme)
         return true
     end
 
-    function manager:SetAccent(color, secondary)
+    function manager:SetAccent(color, secondary, tertiary)
         if typeof(color) ~= "Color3" then
             return
         end
@@ -334,7 +503,12 @@ function Themes.CreateManager(initialTheme)
         if typeof(secondary) == "Color3" then
             self.Current.AccentSecondary = secondary
         else
-            self.Current.AccentSecondary = Color3.fromHSV((h + 0.14) % 1, math.clamp(s * 0.9, 0, 1), math.clamp(v * 1.05, 0, 1))
+            self.Current.AccentSecondary = Color3.fromHSV((h + 0.11) % 1, math.clamp(s * 0.92, 0, 1), math.clamp(v * 1.05, 0, 1))
+        end
+        if typeof(tertiary) == "Color3" then
+            self.Current.AccentTertiary = tertiary
+        else
+            self.Current.AccentTertiary = Color3.fromHSV((h + 0.23) % 1, math.clamp(s * 0.90, 0, 1), math.clamp(v * 1.05, 0, 1))
         end
         self:Apply(true)
     end

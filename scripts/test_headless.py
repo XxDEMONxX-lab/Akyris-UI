@@ -201,6 +201,15 @@ local dd1 = sec:AddDropdown({ Name = "D1", Options = { "A", "B" }, Default = "A"
 local dd2 = sec:AddDropdown({ Name = "D2", Options = { "X", "Y" }, Default = "X" })
 assert(dd1:Get() == "A" and dd2:Get() == "X", "Dropdown failed")
 
+-- Verify 10 themes & 3-stop AccentTertiary gradients
+assert(#Akyris.ThemeOrder == 10, "Expected 10 themes, got " .. tostring(#Akyris.ThemeOrder))
+for _, tn in ipairs(Akyris.ThemeOrder) do
+    assert(win.Theme:SetTheme(tn, true), "Theme failed: " .. tn)
+    assert(win.Theme.Current.AccentTertiary ~= nil, "Missing AccentTertiary in " .. tn)
+end
+win.Theme:SetAccent(Color3.fromRGB(236, 72, 153))
+assert(win.Theme.Current.AccentTertiary ~= nil, "SetAccent should set AccentTertiary")
+
 -- Sidebar Rail, Mobile Dock resize check, Settings, Changelog
 win:SetSidebarCollapsed(true)
 win:SetSidebarCollapsed(false)

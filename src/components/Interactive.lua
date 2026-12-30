@@ -147,15 +147,18 @@ function Interactive.AddSlider(container, ctx, options)
     local fillGrad = Services.Create("UIGradient", {
         Color = ColorSequence.new({
             ColorSequenceKeypoint.new(0, t.Accent),
-            ColorSequenceKeypoint.new(1, t.AccentSecondary),
+            ColorSequenceKeypoint.new(0.5, t.AccentSecondary),
+            ColorSequenceKeypoint.new(1, t.AccentTertiary or t.AccentSecondary),
         }),
         Parent = fill,
     })
+    fill.BackgroundColor3 = Color3.fromRGB(255, 255, 255)
     themeMgr:Listen(function(cur)
-        fill.BackgroundColor3 = cur.Accent
+        fill.BackgroundColor3 = Color3.fromRGB(255, 255, 255)
         fillGrad.Color = ColorSequence.new({
             ColorSequenceKeypoint.new(0, cur.Accent),
-            ColorSequenceKeypoint.new(1, cur.AccentSecondary),
+            ColorSequenceKeypoint.new(0.5, cur.AccentSecondary),
+            ColorSequenceKeypoint.new(1, cur.AccentTertiary or cur.AccentSecondary),
         })
     end)
 

@@ -14,7 +14,7 @@
 
 - **Damped Spring Physics Engine** — Zero-idle-CPU `RenderStepped` harmonic oscillator springs powering switches, sliding tab indicator bar, collapsible sidebar rail, segmented pills, sub-tabs, progress bars, dropdown expansion, slider thumbs, drag/resize, and toast slide-ins.
 - **Animated Splash / Hub Loader** — Pre-window glass loader (`Loader = { ... }` or `Akyris:ShowLoader(...)`) with pulsing prism emblem, live status steps, and smooth progress bar.
-- **6 Live Themes + Custom Accent** — *Obsidian Glass*, *Cyber Violet*, *Midnight Ocean*, *Emerald Frost*, *Crimson Core*, and *Solar Light* with real-time reactive property binding.
+- **6 Live Themes + Custom Accent** — *Obsidian Glass*, *Aurora Prism*, *Cyber Violet*, *Sunset Vapor*, *Neon Tokyo*, *Royal Gold*, *Midnight Ocean*, *Emerald Frost*, *Crimson Core*, and *Solar Light* with real-time reactive property binding.
 - **Command Palette (`Ctrl+K`) with Auto-Scroll** — Spotlight search across every tab/section/element, smoothly scrolling off-screen matches into view before pulse-highlighting them.
 - **Collapsible Sidebar Rail + Mobile Bottom Dock** — Spring-toggle `190px ↔ 58px` icon rail on desktop, plus automatic horizontal bottom icon dock on narrow viewports (`< 700px`).
 - **Floating HSV+Alpha ColorPicker Popover** — Inline color swatches on toggles (`Toggle:AddColorPicker`) open a full floating HSV + Alpha + Hex + Preset picker right beside the row.

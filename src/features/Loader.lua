@@ -55,7 +55,7 @@ function Loader.Show(screenGui, themeMgr, options)
     -- Top gradient sheen
     Services.Create("Frame", {
         Size = UDim2.new(1, 0, 0, 3),
-        BackgroundColor3 = theme.Accent,
+        BackgroundColor3 = Color3.fromRGB(255, 255, 255),
         BorderSizePixel = 0,
         ZIndex = 963,
         Parent = card,
@@ -63,7 +63,8 @@ function Loader.Show(screenGui, themeMgr, options)
         Services.Create("UIGradient", {
             Color = ColorSequence.new({
                 ColorSequenceKeypoint.new(0, theme.Accent),
-                ColorSequenceKeypoint.new(1, theme.AccentSecondary),
+                ColorSequenceKeypoint.new(0.5, theme.AccentSecondary),
+                ColorSequenceKeypoint.new(1, theme.AccentTertiary or theme.AccentSecondary),
             }),
         }),
     })
@@ -79,7 +80,7 @@ function Loader.Show(screenGui, themeMgr, options)
         Services.Corner(12),
     })
     Services.Stroke(theme.Accent, 1, 0.55).Parent = logoBox
-    local logoHolder = Icons.BuildLogo(logoBox, theme.Accent, theme.AccentSecondary, 24)
+    local logoHolder = Icons.BuildLogo(logoBox, theme.Accent, theme.AccentSecondary, 36, options.Logo, theme.AccentTertiary)
 
     Services.Create("TextLabel", {
         BackgroundTransparency = 1,
@@ -123,7 +124,7 @@ function Loader.Show(screenGui, themeMgr, options)
 
     local fill = Services.Create("Frame", {
         Size = UDim2.fromScale(0, 1),
-        BackgroundColor3 = theme.Accent,
+        BackgroundColor3 = Color3.fromRGB(255, 255, 255),
         BorderSizePixel = 0,
         ZIndex = 963,
         Parent = track,
@@ -132,7 +133,8 @@ function Loader.Show(screenGui, themeMgr, options)
         Services.Create("UIGradient", {
             Color = ColorSequence.new({
                 ColorSequenceKeypoint.new(0, theme.Accent),
-                ColorSequenceKeypoint.new(1, theme.AccentSecondary),
+                ColorSequenceKeypoint.new(0.5, theme.AccentSecondary),
+                ColorSequenceKeypoint.new(1, theme.AccentTertiary or theme.AccentSecondary),
             }),
         }),
     })

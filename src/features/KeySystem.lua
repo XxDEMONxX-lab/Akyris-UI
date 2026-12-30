@@ -104,7 +104,7 @@ function KeySystem.Prompt(screenGui, themeManager, options, notifyMgr)
 
     -- Ambient glow top gradient strip
     Services.Create("Frame", {
-        BackgroundColor3 = theme.Accent,
+        BackgroundColor3 = Color3.fromRGB(255, 255, 255),
         BorderSizePixel = 0,
         Size = UDim2.new(1, 0, 0, 3),
         ZIndex = 953,
@@ -113,7 +113,8 @@ function KeySystem.Prompt(screenGui, themeManager, options, notifyMgr)
         Services.Create("UIGradient", {
             Color = ColorSequence.new({
                 ColorSequenceKeypoint.new(0, theme.Accent),
-                ColorSequenceKeypoint.new(1, theme.AccentSecondary),
+                ColorSequenceKeypoint.new(0.5, theme.AccentSecondary),
+                ColorSequenceKeypoint.new(1, theme.AccentTertiary or theme.AccentSecondary),
             }),
         }),
     })
@@ -149,7 +150,7 @@ function KeySystem.Prompt(screenGui, themeManager, options, notifyMgr)
         Services.Corner(10),
     })
     Services.Stroke(theme.Accent, 1, 0.58).Parent = logoWrap
-    Icons.BuildLogo(logoWrap, theme.Accent, theme.AccentSecondary, 22)
+    Icons.BuildLogo(logoWrap, theme.Accent, theme.AccentSecondary, 30, options.Logo, theme.AccentTertiary)
 
     local titleCol = Services.Create("Frame", {
         BackgroundTransparency = 1,
