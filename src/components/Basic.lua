@@ -1,33 +1,20 @@
 --[[
-    Akyris UI — Basic Components
-    Provides Section (collapsible glass card), Label, Divider, Paragraph (with
-    optional Copy button & badge), Button (ripple + Primary/Secondary/Danger +
-    HoldToConfirm), and Toggle (spring pill switch + optional inline badge).
+    Akyris Hub UI — Basic Components (Private / Internal)
+    Provides Label, Divider, Paragraph (with optional Copy button & badge),
+    Button (ripple + Primary/Secondary/Danger + HoldToConfirm), and Toggle
+    (spring pill switch + inline Keybind & ColorPicker attachments).
 ]]
 
 local Services = require("core/Services")
 local Animation = require("core/Animation")
 local Icons = require("core/Icons")
+local Helpers = require("components/Helpers")
 
 local Basic = {}
+local UIS = Services.UserInputService
 
--- Helper to wrap every element with Flag / Visibility / Search Index metadata
 local function registerElement(ctx, meta)
-    table.insert(ctx.SearchIndex, {
-        Name = meta.Name or "",
-        Description = meta.Description or "",
-        Tab = ctx.Tab,
-        Frame = meta.Frame,
-        Section = ctx.SectionName or "",
-    })
-    if meta.Flag and meta.Flag ~= "" then
-        if ctx.Elements then
-            ctx.Elements[meta.Flag] = meta.API
-        end
-        if ctx.Flags and meta.Value ~= nil then
-            ctx.Flags[meta.Flag] = meta.Value
-        end
-    end
+    Helpers.RegisterElement(ctx, meta)
 end
 
 -- Helper for subtle glass card hover border/background response
@@ -332,6 +319,8 @@ function Basic.AddParagraph(container, ctx, options)
         Name = options.Title or "Paragraph",
         Description = options.Content or "",
         Frame = card,
+        Tooltip = options.Tooltip,
+        DependsOn = options.DependsOn,
         API = api,
     })
     return api
@@ -572,6 +561,8 @@ function Basic.AddButton(container, ctx, options)
         Description = options.Description or "",
         Frame = btn,
         Flag = options.Flag,
+        Tooltip = options.Tooltip,
+        DependsOn = options.DependsOn,
         API = api,
     })
     return api
@@ -732,13 +723,30 @@ function Basic.AddToggle(container, ctx, options)
 
     attachHover(card, themeMgr, "SurfaceElevated", "SurfaceHover", stroke)
 
+    -- Inline attachment strip placed left of the pill switch
+    local attachStrip = Services.Create("Frame", {
+        Name = "InlineAttachments",
+        BackgroundTransparency = 1,
+        AnchorPoint = Vector2.new(1, 0.5),
+        Position = UDim2.new(1, -50, 0.5, 0),
+        Size = UDim2.fromOffset(0, 24),
+        AutomaticSize = Enum.AutomaticSize.X,
+        ZIndex = 6,
+        Parent = content,
+    }, {
+        Services.ListLayout(6, Enum.FillDirection.Horizontal, Enum.HorizontalAlignment.Right, Enum.VerticalAlignment.Center),
+    })
+
+    local attachCount = 0
+    local function updateTitleWidth()
+        titleLabel.Size = UDim2.new(1, -(56 + attachCount * 46), 0, hasDesc and 17 or 40)
+    end
+
     local function setValue(newVal, silent, animated)
         local b = newVal == true
         value = b
         renderState(animated ~= false)
-        if ctx.Flags and options.Flag then
-            ctx.Flags[options.Flag] = value
-        end
+        Helpers.EmitFlag(ctx, options.Flag, value)
         if not silent then
             Services.SpawnCallback(options.Callback, ctx.OnError, value)
         end
@@ -773,6 +781,181 @@ function Basic.AddToggle(container, ctx, options)
         end,
     }
 
+    -- Inline Keybind pill attached directly to this Toggle row!
+    function api:AddKeybind(kbOpts)
+        kbOpts = kbOpts or {}
+        attachCount += 1
+        updateTitleWidth()
+        local bound = kbOpts.Default or Enum.KeyCode.None
+        local mode = kbOpts.Mode or "Toggle"
+        local listening = false
+        local hudId = tostring(kbOpts.Flag or (options.Name or "Toggle")) .. "_inline_kb"
+
+        local function keyLabelText(k)
+            if typeof(k) == "EnumItem" then
+                if k == Enum.KeyCode.None then return "None" end
+                return k.Name:gsub("RightControl", "RCtrl"):gsub("LeftControl", "LCtrl"):gsub("RightShift", "RShift"):gsub("LeftShift", "LShift"):gsub("MouseButton", "MB")
+            end
+            return tostring(k or "None")
+        end
+
+        local pill = Services.Create("TextButton", {
+            BackgroundColor3 = themeMgr.Current.Input,
+            Size = UDim2.fromOffset(0, 20),
+            AutomaticSize = Enum.AutomaticSize.X,
+            Font = Enum.Font.GothamBold,
+            Text = keyLabelText(bound),
+            TextSize = 10,
+            TextColor3 = themeMgr.Current.TextMuted,
+            AutoButtonColor = false,
+            LayoutOrder = attachCount,
+            ZIndex = 7,
+            Parent = attachStrip,
+        }, {
+            Services.Corner(5),
+            Services.Padding(0, 6, 0, 6),
+        })
+        themeMgr:Bind(pill, "BackgroundColor3", "Input")
+        local pStroke = Services.Stroke(themeMgr.Current.Border, 1, 0.86)
+        pStroke.Parent = pill
+
+        if ctx.KeybindHUD then
+            ctx.KeybindHUD:Register(hudId, options.Name or "Toggle", bound, mode, value)
+        end
+
+        local function setKey(newKey, silent)
+            bound = newKey or Enum.KeyCode.None
+            pill.Text = keyLabelText(bound)
+            Helpers.EmitFlag(ctx, kbOpts.Flag, bound)
+            if ctx.KeybindHUD then
+                ctx.KeybindHUD:Update(hudId, bound, value)
+            end
+            if not silent then
+                Services.SpawnCallback(kbOpts.ChangedCallback, ctx.OnError, bound)
+            end
+        end
+
+        pill.MouseButton1Click:Connect(function()
+            if listening then return end
+            listening = true
+            pill.Text = "..."
+            Animation.Tween(pStroke, { Color = themeMgr.Current.Accent, Transparency = 0.1 }, "Fast")
+        end)
+
+        ctx.Maid:Connect(UIS.InputBegan, function(input, gameProcessed)
+            if listening then
+                if input.KeyCode == Enum.KeyCode.Escape then
+                    listening = false
+                    pill.Text = keyLabelText(bound)
+                elseif input.KeyCode == Enum.KeyCode.Backspace then
+                    listening = false
+                    setKey(Enum.KeyCode.None, false)
+                elseif input.UserInputType == Enum.UserInputType.Keyboard and input.KeyCode ~= Enum.KeyCode.Unknown then
+                    listening = false
+                    setKey(input.KeyCode, false)
+                elseif input.UserInputType == Enum.UserInputType.MouseButton2 or input.UserInputType == Enum.UserInputType.MouseButton3 then
+                    listening = false
+                    setKey(input.UserInputType, false)
+                end
+                if not listening then
+                    Animation.Tween(pStroke, { Color = themeMgr.Current.Border, Transparency = 0.86 }, "Fast")
+                end
+                return
+            end
+            if gameProcessed or bound == Enum.KeyCode.None then return end
+            if input.KeyCode == bound or input.UserInputType == bound then
+                if mode == "Hold" then
+                    setValue(true, false, true)
+                else
+                    setValue(not value, false, true)
+                end
+                if ctx.KeybindHUD then
+                    ctx.KeybindHUD:Update(hudId, bound, value)
+                end
+            end
+        end)
+
+        ctx.Maid:Connect(UIS.InputEnded, function(input)
+            if mode == "Hold" and bound ~= Enum.KeyCode.None and (input.KeyCode == bound or input.UserInputType == bound) then
+                setValue(false, false, true)
+                if ctx.KeybindHUD then
+                    ctx.KeybindHUD:Update(hudId, bound, false)
+                end
+            end
+        end)
+
+        if kbOpts.Flag and ctx.Config then
+            ctx.Config:Register(kbOpts.Flag, {
+                Type = "Keybind",
+                Get = function() return bound end,
+                Set = function(k, s) setKey(k, s) end,
+            })
+        end
+
+        return {
+            Get = function() return bound end,
+            Set = function(_, k, s) setKey(k, s) end,
+        }
+    end
+
+    -- Inline Color swatch attached directly to this Toggle row!
+    function api:AddColorPicker(cpOpts)
+        cpOpts = cpOpts or {}
+        attachCount += 1
+        updateTitleWidth()
+        local presets = cpOpts.Presets or {
+            Color3.fromRGB(139, 92, 246),
+            Color3.fromRGB(56, 189, 248),
+            Color3.fromRGB(52, 211, 153),
+            Color3.fromRGB(251, 191, 36),
+            Color3.fromRGB(244, 63, 94),
+            Color3.fromRGB(255, 255, 255),
+        }
+        local col = typeof(cpOpts.Default) == "Color3" and cpOpts.Default or presets[1]
+        local presetIdx = 1
+
+        local swatch = Services.Create("TextButton", {
+            BackgroundColor3 = col,
+            Size = UDim2.fromOffset(20, 20),
+            Text = "",
+            AutoButtonColor = false,
+            LayoutOrder = attachCount,
+            ZIndex = 7,
+            Parent = attachStrip,
+        }, {
+            Services.Corner(6),
+        })
+        Services.Stroke(Color3.fromRGB(255, 255, 255), 1, 0.55).Parent = swatch
+
+        local function setColor(newCol, silent)
+            if typeof(newCol) ~= "Color3" then return end
+            col = newCol
+            swatch.BackgroundColor3 = col
+            Helpers.EmitFlag(ctx, cpOpts.Flag, col)
+            if not silent then
+                Services.SpawnCallback(cpOpts.Callback, ctx.OnError, col)
+            end
+        end
+
+        swatch.MouseButton1Click:Connect(function()
+            presetIdx = (presetIdx % #presets) + 1
+            setColor(presets[presetIdx], false)
+        end)
+
+        if cpOpts.Flag and ctx.Config then
+            ctx.Config:Register(cpOpts.Flag, {
+                Type = "ColorPicker",
+                Get = function() return col end,
+                Set = function(c, s) setColor(c, s) end,
+            })
+        end
+
+        return {
+            Get = function() return col end,
+            Set = function(_, c, s) setColor(c, s) end,
+        }
+    end
+
     if options.Flag and ctx.Config then
         ctx.Config:Register(options.Flag, {
             Type = "Toggle",
@@ -787,6 +970,8 @@ function Basic.AddToggle(container, ctx, options)
         Frame = card,
         Flag = options.Flag,
         Value = value,
+        Tooltip = options.Tooltip,
+        DependsOn = options.DependsOn,
         API = api,
     })
 

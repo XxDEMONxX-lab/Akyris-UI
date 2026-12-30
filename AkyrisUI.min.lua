@@ -1,0 +1,7435 @@
+-- Akyris Hub UI v2.1.0 (Private / Internal — Akyris Hub Only)
+local __M,__C={},{}
+local function __R(n) if __C[n]~=nil then return __C[n] end local l=__M[n] if not l then error('[Akyris Hub UI] Missing: '..tostring(n),2) end local r=l(__R) __C[n]=r return r end
+__M["core/Services"]=function(require)
+local Services = {}
+local function safeCloneRef(service)
+if typeof(cloneref) == "function" then
+local ok, cloned = pcall(cloneref, service)
+if ok and cloned then
+return cloned
+end
+end
+return service
+end
+function Services.Get(name)
+local ok, svc = pcall(game.GetService, game, name)
+if ok and svc then
+return safeCloneRef(svc)
+end
+return nil
+end
+Services.Players = Services.Get("Players")
+Services.TweenService = Services.Get("TweenService")
+Services.UserInputService = Services.Get("UserInputService")
+Services.RunService = Services.Get("RunService")
+Services.HttpService = Services.Get("HttpService")
+Services.Lighting = Services.Get("Lighting")
+Services.TextService = Services.Get("TextService")
+Services.GuiService = Services.Get("GuiService")
+Services.CoreGui = Services.Get("CoreGui")
+Services.Stats = Services.Get("Stats")
+function Services.GetLocalPlayer()
+return Services.Players and Services.Players.LocalPlayer or nil
+end
+function Services.GetGuiParent()
+if typeof(gethui) == "function" then
+local ok, hui = pcall(gethui)
+if ok and hui then
+return hui
+end
+end
+if Services.CoreGui then
+local ok = pcall(function()
+local probe = Instance.new("Folder")
+probe.Name = "_AkyrisProbe"
+probe.Parent = Services.CoreGui
+probe:Destroy()
+end)
+if ok then
+return Services.CoreGui
+end
+end
+local lp = Services.GetLocalPlayer()
+if lp then
+return lp:WaitForChild("PlayerGui", 5) or lp:FindFirstChildOfClass("PlayerGui")
+end
+return nil
+end
+function Services.ProtectGui(gui)
+if typeof(syn) == "table" and typeof(syn.protect_gui) == "function" then
+pcall(syn.protect_gui, gui)
+elseif typeof(protect_gui) == "function" then
+pcall(protect_gui, gui)
+end
+end
+function Services.IsMobile()
+local uis = Services.UserInputService
+if not uis then
+return false
+end
+return uis.TouchEnabled and not uis.KeyboardEnabled
+end
+function Services.GetViewportSize()
+local cam = workspace and workspace.CurrentCamera
+if cam then
+return cam.ViewportSize
+end
+return Vector2.new(1280, 720)
+end
+function Services.SafeCall(fn, errHandler, ...)
+if type(fn) ~= "function" then
+return true
+end
+local args = { ... }
+local ok, res = xpcall(function()
+return fn(table.unpack(args))
+end, function(err)
+return tostring(err)
+end)
+if not ok then
+warn("[Akyris UI] Callback error: " .. tostring(res))
+if type(errHandler) == "function" then
+pcall(errHandler, res)
+end
+end
+return ok, res
+end
+function Services.SpawnCallback(fn, errHandler, ...)
+if type(fn) ~= "function" then
+return
+end
+local args = { ... }
+task.spawn(function()
+Services.SafeCall(fn, errHandler, table.unpack(args))
+end)
+end
+function Services.CopyToClipboard(text)
+local str = tostring(text or "")
+local copyFn = setclipboard or toclipboard or (typeof(syn) == "table" and syn.write_clipboard)
+if type(copyFn) == "function" then
+local ok = pcall(copyFn, str)
+return ok
+end
+return false
+end
+function Services.RandomName(prefix)
+local chars = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789"
+local out = { prefix or "Akyris_" }
+for i = 1, 10 do
+local idx = math.random(1, #chars)
+out[i + 1] = string.sub(chars, idx, idx)
+end
+return table.concat(out)
+end
+function Services.Round(num, decimals)
+local mult = 10 ^ (decimals or 0)
+return math.floor(num * mult + 0.5) / mult
+end
+function Services.Clamp(val, minVal, maxVal)
+if val < minVal then
+return minVal
+elseif val > maxVal then
+return maxVal
+end
+return val
+end
+function Services.ColorToHex(color)
+local r = math.clamp(math.floor(color.R * 255 + 0.5), 0, 255)
+local g = math.clamp(math.floor(color.G * 255 + 0.5), 0, 255)
+local b = math.clamp(math.floor(color.B * 255 + 0.5), 0, 255)
+return string.format("#%02X%02X%02X", r, g, b)
+end
+function Services.HexToColor(hex)
+if type(hex) ~= "string" then
+return nil
+end
+local clean = hex:gsub("#", ""):gsub("%s+", "")
+if #clean == 3 then
+clean = clean:sub(1, 1):rep(2) .. clean:sub(2, 2):rep(2) .. clean:sub(3, 3):rep(2)
+end
+if #clean ~= 6 or not clean:match("^[0-9a-fA-F]+$") then
+return nil
+end
+local r = tonumber(clean:sub(1, 2), 16)
+local g = tonumber(clean:sub(3, 4), 16)
+local b = tonumber(clean:sub(5, 6), 16)
+return Color3.fromRGB(r, g, b)
+end
+function Services.Trim(s)
+return (tostring(s or ""):gsub("^%s+", ""):gsub("%s+$", ""))
+end
+function Services.DeepCopy(tbl)
+if type(tbl) ~= "table" then
+return tbl
+end
+local copy = {}
+for k, v in pairs(tbl) do
+copy[k] = Services.DeepCopy(v)
+end
+return copy
+end
+local Signal = {}
+Signal.__index = Signal
+function Signal.new()
+return setmetatable({
+_listeners = {},
+_destroyed = false,
+}, Signal)
+end
+function Signal:Connect(fn)
+local listener = {
+fn = fn,
+connected = true,
+}
+table.insert(self._listeners, listener)
+return {
+Connected = true,
+Disconnect = function(conn)
+if not listener.connected then
+return
+end
+listener.connected = false
+conn.Connected = false
+for i, item in ipairs(self._listeners) do
+if item == listener then
+table.remove(self._listeners, i)
+break
+end
+end
+end,
+}
+end
+function Signal:Once(fn)
+local conn
+conn = self:Connect(function(...)
+conn:Disconnect()
+fn(...)
+end)
+return conn
+end
+function Signal:Fire(...)
+if self._destroyed then
+return
+end
+local snapshot = table.clone(self._listeners)
+for _, listener in ipairs(snapshot) do
+if listener.connected then
+task.spawn(listener.fn, ...)
+end
+end
+end
+function Signal:Destroy()
+self._destroyed = true
+table.clear(self._listeners)
+end
+Services.Signal = Signal
+local Maid = {}
+Maid.__index = Maid
+function Maid.new()
+return setmetatable({
+_tasks = {},
+}, Maid)
+end
+function Maid:Give(taskItem)
+table.insert(self._tasks, taskItem)
+return taskItem
+end
+function Maid:Connect(rbxSignal, fn)
+local conn = rbxSignal:Connect(fn)
+self:Give(conn)
+return conn
+end
+function Maid:Clean()
+local tasks = self._tasks
+self._tasks = {}
+for i = #tasks, 1, -1 do
+local item = tasks[i]
+local t = typeof(item)
+if t == "RBXScriptConnection" then
+pcall(function()
+item:Disconnect()
+end)
+elseif t == "Instance" then
+pcall(function()
+item:Destroy()
+end)
+elseif type(item) == "function" then
+pcall(item)
+elseif type(item) == "table" then
+if type(item.Disconnect) == "function" then
+pcall(item.Disconnect, item)
+elseif type(item.Destroy) == "function" then
+pcall(item.Destroy, item)
+elseif type(item.Clean) == "function" then
+pcall(item.Clean, item)
+elseif type(item.Cancel) == "function" then
+pcall(item.Cancel, item)
+end
+end
+end
+end
+Services.Maid = Maid
+function Services.Create(className, props, children)
+local inst = Instance.new(className)
+local parent = nil
+if type(props) == "table" then
+for k, v in pairs(props) do
+if k == "Parent" then
+parent = v
+else
+pcall(function()
+inst[k] = v
+end)
+end
+end
+end
+if type(children) == "table" then
+for _, child in ipairs(children) do
+if typeof(child) == "Instance" then
+child.Parent = inst
+end
+end
+end
+if parent ~= nil then
+inst.Parent = parent
+end
+return inst
+end
+function Services.Corner(radius)
+return Services.Create("UICorner", {
+CornerRadius = UDim.new(0, radius or 8),
+})
+end
+function Services.Padding(top, right, bottom, left)
+if right == nil then
+right, bottom, left = top, top, top
+elseif bottom == nil then
+bottom, left = top, right
+end
+return Services.Create("UIPadding", {
+PaddingTop = UDim.new(0, top or 0),
+PaddingRight = UDim.new(0, right or 0),
+PaddingBottom = UDim.new(0, bottom or 0),
+PaddingLeft = UDim.new(0, left or 0),
+})
+end
+function Services.Stroke(color, thickness, transparency, applyMode)
+return Services.Create("UIStroke", {
+Color = color or Color3.fromRGB(255, 255, 255),
+Thickness = thickness or 1,
+Transparency = transparency or 0.85,
+ApplyStrokeMode = applyMode or Enum.ApplyStrokeMode.Border,
+})
+end
+function Services.ListLayout(padding, direction, hAlign, vAlign, sortOrder)
+return Services.Create("UIListLayout", {
+Padding = UDim.new(0, padding or 6),
+FillDirection = direction or Enum.FillDirection.Vertical,
+HorizontalAlignment = hAlign or Enum.HorizontalAlignment.Left,
+VerticalAlignment = vAlign or Enum.VerticalAlignment.Top,
+SortOrder = sortOrder or Enum.SortOrder.LayoutOrder,
+})
+end
+return Services
+end
+__M["core/Animation"]=function(require)
+local Services = require("core/Services")
+local Animation = {}
+local TweenService = Services.TweenService
+local RunService = Services.RunService
+local activeSprings = {}
+local springConn = nil
+local springCount = 0
+local function lerpColor(a, b, t)
+return Color3.new(
+a.R + (b.R - a.R) * t,
+a.G + (b.G - a.G) * t,
+a.B + (b.B - a.B) * t
+)
+end
+local function stepScalar(pos, vel, target, stiffness, damping, dt)
+local force = (target - pos) * stiffness
+local accel = force - vel * damping
+vel = vel + accel * dt
+pos = pos + vel * dt
+local settled = math.abs(target - pos) < 0.001 and math.abs(vel) < 0.005
+if settled then
+return target, 0, true
+end
+return pos, vel, false
+end
+local function ensureSpringLoop()
+if springConn or not RunService then
+return
+end
+local event = RunService.RenderStepped or RunService.Heartbeat
+springConn = event:Connect(function(dt)
+dt = math.min(dt or (1 / 60), 0.05)
+for spring in pairs(activeSprings) do
+if spring._destroyed then
+activeSprings[spring] = nil
+springCount = math.max(0, springCount - 1)
+else
+local done = spring:_step(dt)
+if done then
+activeSprings[spring] = nil
+springCount = math.max(0, springCount - 1)
+end
+end
+end
+if springCount <= 0 and springConn then
+springConn:Disconnect()
+springConn = nil
+end
+end)
+end
+local Spring = {}
+Spring.__index = Spring
+function Spring.new(initial, stiffness, damping, onUpdate)
+local self = setmetatable({
+_stiffness = stiffness or 260,
+_damping = damping or 26,
+_onUpdate = onUpdate,
+_destroyed = false,
+_kind = typeof(initial),
+}, Spring)
+if self._kind == "number" then
+self._pos = { initial }
+self._vel = { 0 }
+self._target = { initial }
+elseif self._kind == "Vector2" then
+self._pos = { initial.X, initial.Y }
+self._vel = { 0, 0 }
+self._target = { initial.X, initial.Y }
+elseif self._kind == "UDim2" then
+self._pos = { initial.X.Scale, initial.X.Offset, initial.Y.Scale, initial.Y.Offset }
+self._vel = { 0, 0, 0, 0 }
+self._target = { initial.X.Scale, initial.X.Offset, initial.Y.Scale, initial.Y.Offset }
+elseif self._kind == "Color3" then
+self._pos = { initial.R, initial.G, initial.B }
+self._vel = { 0, 0, 0 }
+self._target = { initial.R, initial.G, initial.B }
+else
+self._pos = { 0 }
+self._vel = { 0 }
+self._target = { 0 }
+end
+return self
+end
+function Spring:_pack()
+local p = self._pos
+if self._kind == "number" then
+return p[1]
+elseif self._kind == "Vector2" then
+return Vector2.new(p[1], p[2])
+elseif self._kind == "UDim2" then
+return UDim2.new(p[1], math.floor(p[2] + 0.5), p[3], math.floor(p[4] + 0.5))
+elseif self._kind == "Color3" then
+return Color3.new(
+math.clamp(p[1], 0, 1),
+math.clamp(p[2], 0, 1),
+math.clamp(p[3], 0, 1)
+)
+end
+return p[1]
+end
+function Spring:_step(dt)
+local allSettled = true
+local substeps = 2
+local sdt = dt / substeps
+for _ = 1, substeps do
+allSettled = true
+for i = 1, #self._pos do
+local np, nv, settled = stepScalar(
+self._pos[i],
+self._vel[i],
+self._target[i],
+self._stiffness,
+self._damping,
+sdt
+)
+self._pos[i] = np
+self._vel[i] = nv
+if not settled then
+allSettled = false
+end
+end
+end
+if self._onUpdate then
+self._onUpdate(self:_pack())
+end
+return allSettled
+end
+function Spring:SetTarget(target, stiffness, damping)
+if self._destroyed then
+return
+end
+if stiffness then
+self._stiffness = stiffness
+end
+if damping then
+self._damping = damping
+end
+if self._kind == "number" then
+self._target[1] = target
+elseif self._kind == "Vector2" then
+self._target[1], self._target[2] = target.X, target.Y
+elseif self._kind == "UDim2" then
+self._target[1], self._target[2], self._target[3], self._target[4] =
+target.X.Scale, target.X.Offset, target.Y.Scale, target.Y.Offset
+elseif self._kind == "Color3" then
+self._target[1], self._target[2], self._target[3] = target.R, target.G, target.B
+end
+if not activeSprings[self] then
+activeSprings[self] = true
+springCount += 1
+ensureSpringLoop()
+end
+end
+function Spring:Snap(value)
+if self._destroyed then
+return
+end
+if self._kind == "number" then
+self._pos[1], self._target[1], self._vel[1] = value, value, 0
+elseif self._kind == "Vector2" then
+self._pos[1], self._pos[2] = value.X, value.Y
+self._target[1], self._target[2] = value.X, value.Y
+self._vel[1], self._vel[2] = 0, 0
+elseif self._kind == "UDim2" then
+self._pos[1], self._pos[2], self._pos[3], self._pos[4] =
+value.X.Scale, value.X.Offset, value.Y.Scale, value.Y.Offset
+self._target[1], self._target[2], self._target[3], self._target[4] =
+value.X.Scale, value.X.Offset, value.Y.Scale, value.Y.Offset
+self._vel[1], self._vel[2], self._vel[3], self._vel[4] = 0, 0, 0, 0
+elseif self._kind == "Color3" then
+self._pos[1], self._pos[2], self._pos[3] = value.R, value.G, value.B
+self._target[1], self._target[2], self._target[3] = value.R, value.G, value.B
+self._vel[1], self._vel[2], self._vel[3] = 0, 0, 0
+end
+if activeSprings[self] then
+activeSprings[self] = nil
+springCount = math.max(0, springCount - 1)
+end
+if self._onUpdate then
+self._onUpdate(self:_pack())
+end
+end
+function Spring:Impulse(vel)
+if self._destroyed then
+return
+end
+if self._kind == "number" then
+self._vel[1] += vel
+elseif self._kind == "Vector2" then
+self._vel[1] += vel.X
+self._vel[2] += vel.Y
+end
+if not activeSprings[self] then
+activeSprings[self] = true
+springCount += 1
+ensureSpringLoop()
+end
+end
+function Spring:Destroy()
+self._destroyed = true
+if activeSprings[self] then
+activeSprings[self] = nil
+springCount = math.max(0, springCount - 1)
+end
+end
+Animation.Spring = Spring
+Animation.LerpColor = lerpColor
+Animation.Presets = {
+Fast = { 0.14, Enum.EasingStyle.Quint, Enum.EasingDirection.Out },
+Smooth = { 0.26, Enum.EasingStyle.Quint, Enum.EasingDirection.Out },
+Silky = { 0.36, Enum.EasingStyle.Exponential, Enum.EasingDirection.Out },
+Pop = { 0.32, Enum.EasingStyle.Back, Enum.EasingDirection.Out },
+Exit = { 0.20, Enum.EasingStyle.Quart, Enum.EasingDirection.In },
+Linear = { 0.20, Enum.EasingStyle.Linear, Enum.EasingDirection.Out },
+}
+function Animation.Tween(obj, props, durationOrPreset, style, direction)
+if not obj or not TweenService then
+return nil
+end
+local dur, st, dir
+if type(durationOrPreset) == "string" and Animation.Presets[durationOrPreset] then
+local p = Animation.Presets[durationOrPreset]
+dur, st, dir = p[1], p[2], p[3]
+else
+dur = durationOrPreset or 0.22
+st = style or Enum.EasingStyle.Quint
+dir = direction or Enum.EasingDirection.Out
+end
+local info = TweenInfo.new(dur, st, dir)
+local ok, tween = pcall(function()
+return TweenService:Create(obj, info, props)
+end)
+if ok and tween then
+tween:Play()
+return tween
+end
+return nil
+end
+function Animation.Ripple(parent, inputPos, color, transparency)
+if not parent then
+return
+end
+local absPos = parent.AbsolutePosition
+local absSize = parent.AbsoluteSize
+local maxDim = math.max(absSize.X, absSize.Y, 60) * 2.2
+local rx, ry
+if inputPos then
+rx = inputPos.X - absPos.X
+ry = inputPos.Y - absPos.Y
+else
+rx = absSize.X * 0.5
+ry = absSize.Y * 0.5
+end
+local wave = Services.Create("Frame", {
+Name = "_AkyrisRipple",
+AnchorPoint = Vector2.new(0.5, 0.5),
+Position = UDim2.fromOffset(rx, ry),
+Size = UDim2.fromOffset(0, 0),
+BackgroundColor3 = color or Color3.fromRGB(255, 255, 255),
+BackgroundTransparency = transparency or 0.80,
+BorderSizePixel = 0,
+ZIndex = (parent.ZIndex or 1) + 4,
+Parent = parent,
+}, {
+Services.Create("UICorner", { CornerRadius = UDim.new(1, 0) }),
+})
+local tween = Animation.Tween(wave, {
+Size = UDim2.fromOffset(maxDim, maxDim),
+BackgroundTransparency = 1,
+}, 0.52, Enum.EasingStyle.Exponential, Enum.EasingDirection.Out)
+if tween then
+tween.Completed:Once(function()
+wave:Destroy()
+end)
+else
+task.delay(0.55, function()
+wave:Destroy()
+end)
+end
+end
+function Animation.Shake(guiObject, amplitude, duration)
+if not guiObject then
+return
+end
+amplitude = amplitude or 8
+duration = duration or 0.36
+local orig = guiObject.Position
+task.spawn(function()
+local elapsed = 0
+local conn
+local event = RunService and (RunService.RenderStepped or RunService.Heartbeat)
+if not event then
+return
+end
+conn = event:Connect(function(dt)
+elapsed += dt
+if elapsed >= duration then
+guiObject.Position = orig
+conn:Disconnect()
+return
+end
+local progress = elapsed / duration
+local decay = 1 - progress
+local offsetX = math.sin(progress * math.pi * 6) * amplitude * decay
+guiObject.Position = UDim2.new(orig.X.Scale, orig.X.Offset + offsetX, orig.Y.Scale, orig.Y.Offset)
+end)
+end)
+end
+function Animation.PulseHighlight(guiObject, accentColor)
+if not guiObject then
+return
+end
+local stroke = Services.Create("UIStroke", {
+Color = accentColor or Color3.fromRGB(139, 92, 246),
+Thickness = 2,
+Transparency = 0,
+ApplyStrokeMode = Enum.ApplyStrokeMode.Border,
+Parent = guiObject,
+})
+local tw = Animation.Tween(stroke, {
+Thickness = 3.5,
+Transparency = 0.1,
+}, 0.22, Enum.EasingStyle.Quint, Enum.EasingDirection.Out)
+task.delay(0.32, function()
+if stroke and stroke.Parent then
+local tw2 = Animation.Tween(stroke, {
+Thickness = 1,
+Transparency = 1,
+}, 0.75, Enum.EasingStyle.Exponential, Enum.EasingDirection.Out)
+if tw2 then
+tw2.Completed:Once(function()
+stroke:Destroy()
+end)
+else
+stroke:Destroy()
+end
+end
+end)
+return tw
+end
+function Animation.StopAll()
+for spring in pairs(activeSprings) do
+spring._destroyed = true
+activeSprings[spring] = nil
+end
+springCount = 0
+if springConn then
+springConn:Disconnect()
+springConn = nil
+end
+end
+return Animation
+end
+__M["core/Icons"]=function(require)
+local Services = require("core/Services")
+local Icons = {}
+Icons.Glyphs = {
+home = "⌂",
+house = "⌂",
+dashboard = "◈",
+overview = "◈",
+combat = "⚔",
+sword = "⚔",
+target = "◎",
+aim = "◎",
+eye = "◉",
+visuals = "◉",
+esp = "◉",
+player = "☺",
+user = "☺",
+users = "☻",
+shield = "⛨",
+defense = "⛨",
+zap = "⚡",
+bolt = "⚡",
+flash = "⚡",
+power = "⏻",
+world = "◎",
+globe = "◎",
+map = "⬡",
+compass = "✦",
+star = "★",
+spark = "✦",
+sparkles = "✦",
+flame = "▲",
+fire = "▲",
+settings = "⚙",
+gear = "⚙",
+sliders = "≡",
+tune = "≡",
+config = "▤",
+folder = "▤",
+file = "▥",
+save = "▣",
+load = "▦",
+trash = "✕",
+delete = "✕",
+terminal = ">_",
+code = "</>",
+script = "</>",
+bug = "◈",
+info = "i",
+warn = "!",
+warning = "!",
+alert = "!",
+error = "✕",
+check = "✓",
+success = "✓",
+lock = "▣",
+key = "⚿",
+palette = "◐",
+theme = "◐",
+brush = "◐",
+bell = "◈",
+notify = "◈",
+search = "⌕",
+clock = "◷",
+time = "◷",
+layers = "◫",
+box = "□",
+cube = "◩",
+diamond = "◆",
+crown = "♛",
+heart = "♥",
+link = "∞",
+copy = "⧉",
+play = "▶",
+pause = "❚❚",
+refresh = "↻",
+sync = "↻",
+plus = "+",
+minus = "−",
+x = "×",
+close = "×",
+chevron_right = "›",
+chevron_down = "⌄",
+arrow_right = "→",
+misc = "❖",
+other = "❖",
+grid = "⊞",
+}
+function Icons.BuildChevron(parent, color, size, direction)
+size = size or 12
+local holder = Services.Create("Frame", {
+Name = "Chevron",
+BackgroundTransparency = 1,
+Size = UDim2.fromOffset(size, size),
+AnchorPoint = Vector2.new(0.5, 0.5),
+Position = UDim2.fromScale(0.5, 0.5),
+Parent = parent,
+})
+local thick = math.max(1.5, size * 0.14)
+local arm = size * 0.48
+local arm1 = Services.Create("Frame", {
+BackgroundColor3 = color,
+BorderSizePixel = 0,
+AnchorPoint = Vector2.new(0.5, 0.5),
+Size = UDim2.fromOffset(arm, thick),
+Position = UDim2.new(0.5, -arm * 0.28, 0.5, 0),
+Rotation = 45,
+Parent = holder,
+}, { Services.Corner(2) })
+local arm2 = Services.Create("Frame", {
+BackgroundColor3 = color,
+BorderSizePixel = 0,
+AnchorPoint = Vector2.new(0.5, 0.5),
+Size = UDim2.fromOffset(arm, thick),
+Position = UDim2.new(0.5, arm * 0.28, 0.5, 0),
+Rotation = -45,
+Parent = holder,
+}, { Services.Corner(2) })
+if direction == "up" then
+holder.Rotation = 180
+elseif direction == "right" then
+holder.Rotation = -90
+elseif direction == "left" then
+holder.Rotation = 90
+end
+return holder, { arm1, arm2 }
+end
+function Icons.BuildCheck(parent, color, size)
+size = size or 12
+local holder = Services.Create("Frame", {
+Name = "Check",
+BackgroundTransparency = 1,
+Size = UDim2.fromOffset(size, size),
+AnchorPoint = Vector2.new(0.5, 0.5),
+Position = UDim2.fromScale(0.5, 0.5),
+Parent = parent,
+})
+local thick = math.max(1.6, size * 0.16)
+local a1 = Services.Create("Frame", {
+BackgroundColor3 = color,
+BorderSizePixel = 0,
+AnchorPoint = Vector2.new(0.5, 0.5),
+Size = UDim2.fromOffset(size * 0.36, thick),
+Position = UDim2.new(0.32, 0, 0.58, 0),
+Rotation = 45,
+Parent = holder,
+}, { Services.Corner(2) })
+local a2 = Services.Create("Frame", {
+BackgroundColor3 = color,
+BorderSizePixel = 0,
+AnchorPoint = Vector2.new(0.5, 0.5),
+Size = UDim2.fromOffset(size * 0.68, thick),
+Position = UDim2.new(0.62, 0, 0.45, 0),
+Rotation = -48,
+Parent = holder,
+}, { Services.Corner(2) })
+return holder, { a1, a2 }
+end
+function Icons.BuildClose(parent, color, size)
+size = size or 12
+local holder = Services.Create("Frame", {
+Name = "CloseIcon",
+BackgroundTransparency = 1,
+Size = UDim2.fromOffset(size, size),
+AnchorPoint = Vector2.new(0.5, 0.5),
+Position = UDim2.fromScale(0.5, 0.5),
+Parent = parent,
+})
+local thick = math.max(1.5, size * 0.14)
+local a1 = Services.Create("Frame", {
+BackgroundColor3 = color,
+BorderSizePixel = 0,
+AnchorPoint = Vector2.new(0.5, 0.5),
+Size = UDim2.fromOffset(size * 0.85, thick),
+Position = UDim2.fromScale(0.5, 0.5),
+Rotation = 45,
+Parent = holder,
+}, { Services.Corner(2) })
+local a2 = Services.Create("Frame", {
+BackgroundColor3 = color,
+BorderSizePixel = 0,
+AnchorPoint = Vector2.new(0.5, 0.5),
+Size = UDim2.fromOffset(size * 0.85, thick),
+Position = UDim2.fromScale(0.5, 0.5),
+Rotation = -45,
+Parent = holder,
+}, { Services.Corner(2) })
+return holder, { a1, a2 }
+end
+function Icons.BuildMinimize(parent, color, size)
+size = size or 12
+local bar = Services.Create("Frame", {
+Name = "MinimizeIcon",
+BackgroundColor3 = color,
+BorderSizePixel = 0,
+AnchorPoint = Vector2.new(0.5, 0.5),
+Size = UDim2.fromOffset(size * 0.78, math.max(1.6, size * 0.15)),
+Position = UDim2.fromScale(0.5, 0.5),
+Parent = parent,
+}, { Services.Corner(2) })
+return bar, { bar }
+end
+function Icons.BuildSearch(parent, color, size)
+size = size or 13
+local holder = Services.Create("Frame", {
+Name = "SearchIcon",
+BackgroundTransparency = 1,
+Size = UDim2.fromOffset(size, size),
+AnchorPoint = Vector2.new(0.5, 0.5),
+Position = UDim2.fromScale(0.5, 0.5),
+Parent = parent,
+})
+local ringSize = math.floor(size * 0.68)
+local ring = Services.Create("Frame", {
+BackgroundTransparency = 1,
+Size = UDim2.fromOffset(ringSize, ringSize),
+Position = UDim2.fromOffset(0, 0),
+Parent = holder,
+}, {
+Services.Corner(99),
+})
+local stroke = Services.Stroke(color, 1.5, 0)
+stroke.Parent = ring
+local handle = Services.Create("Frame", {
+BackgroundColor3 = color,
+BorderSizePixel = 0,
+AnchorPoint = Vector2.new(0.5, 0.5),
+Size = UDim2.fromOffset(size * 0.36, 1.6),
+Position = UDim2.fromOffset(size * 0.76, size * 0.76),
+Rotation = 45,
+Parent = holder,
+}, { Services.Corner(2) })
+return holder, ring, stroke, handle
+end
+function Icons.BuildLogo(parent, accent, accent2, size)
+size = size or 22
+local holder = Services.Create("Frame", {
+Name = "AkyrisLogo",
+BackgroundTransparency = 1,
+Size = UDim2.fromOffset(size, size),
+AnchorPoint = Vector2.new(0.5, 0.5),
+Position = UDim2.fromScale(0.5, 0.5),
+Parent = parent,
+})
+local outer = Services.Create("Frame", {
+AnchorPoint = Vector2.new(0.5, 0.5),
+Position = UDim2.fromScale(0.5, 0.5),
+Size = UDim2.fromScale(0.72, 0.72),
+Rotation = 45,
+BackgroundColor3 = accent,
+BorderSizePixel = 0,
+Parent = holder,
+}, {
+Services.Corner(math.max(3, math.floor(size * 0.18))),
+Services.Create("UIGradient", {
+Color = ColorSequence.new({
+ColorSequenceKeypoint.new(0, accent),
+ColorSequenceKeypoint.new(1, accent2 or accent),
+}),
+Rotation = 45,
+}),
+})
+local inner = Services.Create("Frame", {
+AnchorPoint = Vector2.new(0.5, 0.5),
+Position = UDim2.fromScale(0.5, 0.5),
+Size = UDim2.fromScale(0.36, 0.36),
+Rotation = 45,
+BackgroundColor3 = Color3.fromRGB(255, 255, 255),
+BackgroundTransparency = 0.12,
+BorderSizePixel = 0,
+Parent = holder,
+}, {
+Services.Corner(math.max(2, math.floor(size * 0.08))),
+})
+return holder, outer, inner
+end
+function Icons.Render(parent, icon, color, size, zIndex)
+size = size or 16
+if not icon or icon == "" then
+return nil
+end
+local str = tostring(icon)
+local isAsset = str:match("^rbxassetid://") or str:match("^rbxasset://") or str:match("^https?://") or str:match("^%d+$")
+if isAsset then
+local assetId = str:match("^%d+$") and ("rbxassetid://" .. str) or str
+return Services.Create("ImageLabel", {
+Name = "Icon",
+BackgroundTransparency = 1,
+Size = UDim2.fromOffset(size, size),
+AnchorPoint = Vector2.new(0.5, 0.5),
+Position = UDim2.fromScale(0.5, 0.5),
+Image = assetId,
+ImageColor3 = color or Color3.fromRGB(255, 255, 255),
+ScaleType = Enum.ScaleType.Fit,
+ZIndex = zIndex or 2,
+Parent = parent,
+})
+end
+local key = string.lower(str):gsub("[%s%-]+", "_")
+if key == "search" then
+local holder = Icons.BuildSearch(parent, color, size)
+return holder
+elseif key == "check" or key == "success" then
+local holder = Icons.BuildCheck(parent, color, size)
+return holder
+elseif key == "x" or key == "close" then
+local holder = Icons.BuildClose(parent, color, size)
+return holder
+end
+local glyph = Icons.Glyphs[key] or str
+local fontSize = #glyph > 1 and math.max(10, size - 4) or math.max(12, size - 1)
+return Services.Create("TextLabel", {
+Name = "IconGlyph",
+BackgroundTransparency = 1,
+Size = UDim2.fromOffset(size + 2, size + 2),
+AnchorPoint = Vector2.new(0.5, 0.5),
+Position = UDim2.fromScale(0.5, 0.5),
+Font = Enum.Font.GothamBold,
+Text = glyph,
+TextSize = fontSize,
+TextColor3 = color or Color3.fromRGB(255, 255, 255),
+TextXAlignment = Enum.TextXAlignment.Center,
+TextYAlignment = Enum.TextYAlignment.Center,
+ZIndex = zIndex or 2,
+Parent = parent,
+})
+end
+return Icons
+end
+__M["core/Themes"]=function(require)
+local Services = require("core/Services")
+local Animation = require("core/Animation")
+local Themes = {}
+Themes.Presets = {
+["Obsidian Glass"] = {
+Name = "Obsidian Glass",
+Accent = Color3.fromRGB(139, 92, 246),
+AccentSecondary = Color3.fromRGB(56, 189, 248),
+AccentHover = Color3.fromRGB(157, 118, 250),
+AccentDark = Color3.fromRGB(76, 48, 150),
+Background = Color3.fromRGB(10, 11, 16),
+Sidebar = Color3.fromRGB(13, 15, 22),
+Topbar = Color3.fromRGB(14, 16, 24),
+Surface = Color3.fromRGB(19, 22, 32),
+SurfaceElevated = Color3.fromRGB(25, 29, 42),
+SurfaceHover = Color3.fromRGB(32, 37, 54),
+Input = Color3.fromRGB(14, 16, 24),
+Border = Color3.fromRGB(255, 255, 255),
+BorderTransparency = 0.90,
+BorderStrongTransparency = 0.78,
+Text = Color3.fromRGB(244, 246, 252),
+TextMuted = Color3.fromRGB(156, 164, 188),
+TextDim = Color3.fromRGB(104, 112, 138),
+Success = Color3.fromRGB(52, 211, 153),
+Warning = Color3.fromRGB(251, 191, 36),
+Danger = Color3.fromRGB(248, 113, 113),
+Info = Color3.fromRGB(96, 165, 250),
+GlassTransparency = 0.08,
+GlowTransparency = 0.82,
+},
+["Cyber Violet"] = {
+Name = "Cyber Violet",
+Accent = Color3.fromRGB(217, 70, 239),
+AccentSecondary = Color3.fromRGB(129, 140, 248),
+AccentHover = Color3.fromRGB(232, 105, 248),
+AccentDark = Color3.fromRGB(112, 26, 117),
+Background = Color3.fromRGB(12, 9, 19),
+Sidebar = Color3.fromRGB(16, 12, 25),
+Topbar = Color3.fromRGB(18, 13, 28),
+Surface = Color3.fromRGB(24, 18, 37),
+SurfaceElevated = Color3.fromRGB(33, 24, 50),
+SurfaceHover = Color3.fromRGB(43, 31, 64),
+Input = Color3.fromRGB(16, 12, 25),
+Border = Color3.fromRGB(232, 180, 255),
+BorderTransparency = 0.88,
+BorderStrongTransparency = 0.74,
+Text = Color3.fromRGB(248, 244, 255),
+TextMuted = Color3.fromRGB(172, 156, 198),
+TextDim = Color3.fromRGB(116, 98, 144),
+Success = Color3.fromRGB(52, 211, 153),
+Warning = Color3.fromRGB(251, 191, 36),
+Danger = Color3.fromRGB(251, 113, 133),
+Info = Color3.fromRGB(129, 140, 248),
+GlassTransparency = 0.07,
+GlowTransparency = 0.79,
+},
+["Midnight Ocean"] = {
+Name = "Midnight Ocean",
+Accent = Color3.fromRGB(56, 189, 248),
+AccentSecondary = Color3.fromRGB(45, 212, 191),
+AccentHover = Color3.fromRGB(98, 206, 252),
+AccentDark = Color3.fromRGB(14, 90, 130),
+Background = Color3.fromRGB(8, 13, 20),
+Sidebar = Color3.fromRGB(11, 17, 27),
+Topbar = Color3.fromRGB(12, 19, 30),
+Surface = Color3.fromRGB(16, 25, 38),
+SurfaceElevated = Color3.fromRGB(22, 34, 51),
+SurfaceHover = Color3.fromRGB(28, 43, 64),
+Input = Color3.fromRGB(11, 18, 28),
+Border = Color3.fromRGB(186, 230, 253),
+BorderTransparency = 0.89,
+BorderStrongTransparency = 0.76,
+Text = Color3.fromRGB(240, 249, 255),
+TextMuted = Color3.fromRGB(148, 174, 196),
+TextDim = Color3.fromRGB(94, 120, 144),
+Success = Color3.fromRGB(45, 212, 191),
+Warning = Color3.fromRGB(251, 191, 36),
+Danger = Color3.fromRGB(248, 113, 113),
+Info = Color3.fromRGB(56, 189, 248),
+GlassTransparency = 0.08,
+GlowTransparency = 0.81,
+},
+["Emerald Frost"] = {
+Name = "Emerald Frost",
+Accent = Color3.fromRGB(16, 185, 129),
+AccentSecondary = Color3.fromRGB(45, 212, 191),
+AccentHover = Color3.fromRGB(52, 211, 153),
+AccentDark = Color3.fromRGB(6, 95, 70),
+Background = Color3.fromRGB(9, 14, 13),
+Sidebar = Color3.fromRGB(12, 19, 17),
+Topbar = Color3.fromRGB(13, 21, 19),
+Surface = Color3.fromRGB(18, 28, 25),
+SurfaceElevated = Color3.fromRGB(24, 37, 33),
+SurfaceHover = Color3.fromRGB(31, 47, 42),
+Input = Color3.fromRGB(12, 20, 18),
+Border = Color3.fromRGB(167, 243, 208),
+BorderTransparency = 0.90,
+BorderStrongTransparency = 0.78,
+Text = Color3.fromRGB(236, 253, 245),
+TextMuted = Color3.fromRGB(148, 178, 168),
+TextDim = Color3.fromRGB(94, 126, 115),
+Success = Color3.fromRGB(52, 211, 153),
+Warning = Color3.fromRGB(251, 191, 36),
+Danger = Color3.fromRGB(248, 113, 113),
+Info = Color3.fromRGB(56, 189, 248),
+GlassTransparency = 0.08,
+GlowTransparency = 0.82,
+},
+["Crimson Core"] = {
+Name = "Crimson Core",
+Accent = Color3.fromRGB(244, 63, 94),
+AccentSecondary = Color3.fromRGB(251, 146, 60),
+AccentHover = Color3.fromRGB(251, 113, 133),
+AccentDark = Color3.fromRGB(136, 19, 55),
+Background = Color3.fromRGB(14, 10, 12),
+Sidebar = Color3.fromRGB(19, 13, 16),
+Topbar = Color3.fromRGB(21, 14, 18),
+Surface = Color3.fromRGB(28, 19, 23),
+SurfaceElevated = Color3.fromRGB(37, 25, 31),
+SurfaceHover = Color3.fromRGB(48, 32, 40),
+Input = Color3.fromRGB(19, 13, 16),
+Border = Color3.fromRGB(254, 205, 211),
+BorderTransparency = 0.90,
+BorderStrongTransparency = 0.76,
+Text = Color3.fromRGB(255, 241, 242),
+TextMuted = Color3.fromRGB(186, 156, 164),
+TextDim = Color3.fromRGB(130, 98, 108),
+Success = Color3.fromRGB(52, 211, 153),
+Warning = Color3.fromRGB(251, 191, 36),
+Danger = Color3.fromRGB(244, 63, 94),
+Info = Color3.fromRGB(96, 165, 250),
+GlassTransparency = 0.08,
+GlowTransparency = 0.81,
+},
+["Solar Light"] = {
+Name = "Solar Light",
+Accent = Color3.fromRGB(99, 102, 241),
+AccentSecondary = Color3.fromRGB(14, 165, 233),
+AccentHover = Color3.fromRGB(129, 140, 248),
+AccentDark = Color3.fromRGB(67, 56, 202),
+Background = Color3.fromRGB(244, 246, 251),
+Sidebar = Color3.fromRGB(235, 239, 247),
+Topbar = Color3.fromRGB(250, 251, 254),
+Surface = Color3.fromRGB(255, 255, 255),
+SurfaceElevated = Color3.fromRGB(241, 244, 251),
+SurfaceHover = Color3.fromRGB(228, 233, 245),
+Input = Color3.fromRGB(241, 244, 250),
+Border = Color3.fromRGB(15, 23, 42),
+BorderTransparency = 0.88,
+BorderStrongTransparency = 0.78,
+Text = Color3.fromRGB(15, 23, 42),
+TextMuted = Color3.fromRGB(71, 85, 105),
+TextDim = Color3.fromRGB(100, 116, 139),
+Success = Color3.fromRGB(16, 185, 129),
+Warning = Color3.fromRGB(217, 119, 6),
+Danger = Color3.fromRGB(225, 29, 72),
+Info = Color3.fromRGB(37, 99, 235),
+GlassTransparency = 0.05,
+GlowTransparency = 0.88,
+},
+}
+Themes.Order = {
+"Obsidian Glass",
+"Cyber Violet",
+"Midnight Ocean",
+"Emerald Frost",
+"Crimson Core",
+"Solar Light",
+}
+function Themes.CreateManager(initialTheme)
+local manager = {
+Current = {},
+Name = "Obsidian Glass",
+_bindings = {},
+_listeners = {},
+OnChanged = Services.Signal.new(),
+}
+local base = Themes.Presets[initialTheme] or Themes.Presets["Obsidian Glass"]
+if type(initialTheme) == "table" then
+base = initialTheme
+manager.Name = initialTheme.Name or "Custom"
+else
+manager.Name = base.Name
+end
+for k, v in pairs(base) do
+manager.Current[k] = v
+end
+function manager:Bind(instance, prop, tokenKey, transformFn)
+if not instance then
+return instance
+end
+local value = self.Current[tokenKey]
+if transformFn then
+value = transformFn(value, self.Current)
+end
+pcall(function()
+instance[prop] = value
+end)
+table.insert(self._bindings, {
+instance = instance,
+prop = prop,
+tokenKey = tokenKey,
+transform = transformFn,
+})
+return instance
+end
+function manager:Listen(fn)
+table.insert(self._listeners, fn)
+pcall(fn, self.Current)
+return fn
+end
+function manager:Apply(animate)
+local dead = {}
+for i, b in ipairs(self._bindings) do
+if not b.instance or not b.instance.Parent then
+local ok = pcall(function()
+return b.instance.ClassName
+end)
+if not ok then
+table.insert(dead, i)
+end
+end
+end
+for i = #dead, 1, -1 do
+table.remove(self._bindings, dead[i])
+end
+for _, b in ipairs(self._bindings) do
+local val = self.Current[b.tokenKey]
+if b.transform then
+val = b.transform(val, self.Current)
+end
+if val ~= nil then
+if animate and (typeof(val) == "Color3" or typeof(val) == "number") then
+Animation.Tween(b.instance, { [b.prop] = val }, 0.28, Enum.EasingStyle.Quint, Enum.EasingDirection.Out)
+else
+pcall(function()
+b.instance[b.prop] = val
+end)
+end
+end
+end
+for _, fn in ipairs(self._listeners) do
+task.spawn(pcall, fn, self.Current)
+end
+self.OnChanged:Fire(self.Current, self.Name)
+end
+function manager:SetTheme(themeOrName, animate)
+local preset
+if type(themeOrName) == "string" then
+preset = Themes.Presets[themeOrName]
+if not preset then
+return false
+end
+self.Name = preset.Name
+elseif type(themeOrName) == "table" then
+preset = themeOrName
+self.Name = themeOrName.Name or "Custom"
+else
+return false
+end
+local fallback = Themes.Presets["Obsidian Glass"]
+for k, v in pairs(fallback) do
+self.Current[k] = preset[k] ~= nil and preset[k] or v
+end
+self:Apply(animate ~= false)
+return true
+end
+function manager:SetAccent(color, secondary)
+if typeof(color) ~= "Color3" then
+return
+end
+self.Current.Accent = color
+local h, s, v = color:ToHSV()
+self.Current.AccentHover = Color3.fromHSV(h, math.clamp(s * 0.88, 0, 1), math.clamp(v * 1.12, 0, 1))
+self.Current.AccentDark = Color3.fromHSV(h, math.clamp(s * 1.05, 0, 1), math.clamp(v * 0.45, 0, 1))
+if typeof(secondary) == "Color3" then
+self.Current.AccentSecondary = secondary
+else
+self.Current.AccentSecondary = Color3.fromHSV((h + 0.14) % 1, math.clamp(s * 0.9, 0, 1), math.clamp(v * 1.05, 0, 1))
+end
+self:Apply(true)
+end
+function manager:SetTransparency(value)
+self.Current.GlassTransparency = Services.Clamp(tonumber(value) or 0.08, 0, 0.45)
+self:Apply(false)
+end
+function manager:Destroy()
+table.clear(self._bindings)
+table.clear(self._listeners)
+self.OnChanged:Destroy()
+end
+return manager
+end
+return Themes
+end
+__M["features/DragResize"]=function(require)
+local Services = require("core/Services")
+local Animation = require("core/Animation")
+local DragResize = {}
+local UIS = Services.UserInputService
+local function isPointerDown(input)
+return input.UserInputType == Enum.UserInputType.MouseButton1
+or input.UserInputType == Enum.UserInputType.Touch
+end
+local function isPointerMove(input)
+return input.UserInputType == Enum.UserInputType.MouseMovement
+or input.UserInputType == Enum.UserInputType.Touch
+end
+function DragResize.MakeDraggable(frame, handle, options, maid)
+options = options or {}
+handle = handle or frame
+local clampToScreen = options.Clamp ~= false
+local smooth = options.Smooth ~= false
+local onDragStart = options.OnDragStart
+local onDragEnd = options.OnDragEnd
+local dragging = false
+local dragInput = nil
+local dragStart = nil
+local startOffset = nil
+local posSpring = nil
+local function getCurrentCenterOffset()
+return Vector2.new(frame.Position.X.Offset, frame.Position.Y.Offset)
+end
+if smooth then
+posSpring = Animation.Spring.new(getCurrentCenterOffset(), 420, 34, function(v)
+frame.Position = UDim2.new(frame.Position.X.Scale, math.floor(v.X + 0.5), frame.Position.Y.Scale, math.floor(v.Y + 0.5))
+end)
+if maid then
+maid:Give(posSpring)
+end
+end
+local function clampOffset(targetX, targetY)
+if not clampToScreen then
+return targetX, targetY
+end
+local vp = Services.GetViewportSize()
+local size = frame.AbsoluteSize
+local anchor = frame.AnchorPoint
+local scaleX = frame.Position.X.Scale * vp.X
+local scaleY = frame.Position.Y.Scale * vp.Y
+local pad = 12
+local minLeft = pad
+local maxLeft = math.max(pad, vp.X - size.X - pad)
+local minTop = pad
+local maxTop = math.max(pad, vp.Y - size.Y - pad)
+local worldLeft = scaleX + targetX - size.X * anchor.X
+local worldTop = scaleY + targetY - size.Y * anchor.Y
+worldLeft = Services.Clamp(worldLeft, minLeft, maxLeft)
+worldTop = Services.Clamp(worldTop, minTop, maxTop)
+return worldLeft - scaleX + size.X * anchor.X, worldTop - scaleY + size.Y * anchor.Y
+end
+local c1 = handle.InputBegan:Connect(function(input)
+if isPointerDown(input) then
+if options.CanDrag and not options.CanDrag() then
+return
+end
+dragging = true
+dragInput = input
+dragStart = input.Position
+startOffset = getCurrentCenterOffset()
+if posSpring then
+posSpring:Snap(startOffset)
+end
+if onDragStart then
+onDragStart()
+end
+end
+end)
+local c2 = UIS.InputChanged:Connect(function(input)
+if not dragging or not isPointerMove(input) then
+return
+end
+if dragInput and input.UserInputType == Enum.UserInputType.Touch and input ~= dragInput then
+return
+end
+local delta = input.Position - dragStart
+local nx, ny = clampOffset(startOffset.X + delta.X, startOffset.Y + delta.Y)
+if posSpring then
+posSpring:SetTarget(Vector2.new(nx, ny))
+else
+frame.Position = UDim2.new(frame.Position.X.Scale, nx, frame.Position.Y.Scale, ny)
+end
+end)
+local c3 = UIS.InputEnded:Connect(function(input)
+if dragging and (input == dragInput or isPointerDown(input)) then
+dragging = false
+dragInput = nil
+if onDragEnd then
+onDragEnd()
+end
+end
+end)
+if maid then
+maid:Give(c1)
+maid:Give(c2)
+maid:Give(c3)
+end
+return {
+SetPosition = function(pos, instant)
+if posSpring then
+if instant then
+frame.Position = pos
+posSpring:Snap(Vector2.new(pos.X.Offset, pos.Y.Offset))
+else
+frame.Position = UDim2.new(pos.X.Scale, frame.Position.X.Offset, pos.Y.Scale, frame.Position.Y.Offset)
+posSpring:SetTarget(Vector2.new(pos.X.Offset, pos.Y.Offset))
+end
+else
+frame.Position = pos
+end
+end,
+Destroy = function()
+c1:Disconnect()
+c2:Disconnect()
+c3:Disconnect()
+if posSpring then
+posSpring:Destroy()
+end
+end,
+}
+end
+function DragResize.MakeResizable(frame, handle, options, maid)
+options = options or {}
+local minSize = options.MinSize or Vector2.new(520, 360)
+local maxSize = options.MaxSize or Vector2.new(1120, 760)
+local onResize = options.OnResize
+local resizing = false
+local startPos = nil
+local startSize = nil
+local dragInput = nil
+local sizeSpring = Animation.Spring.new(Vector2.new(frame.Size.X.Offset, frame.Size.Y.Offset), 440, 36, function(v)
+frame.Size = UDim2.fromOffset(math.floor(v.X + 0.5), math.floor(v.Y + 0.5))
+if onResize then
+onResize(v)
+end
+end)
+if maid then
+maid:Give(sizeSpring)
+end
+local c1 = handle.InputBegan:Connect(function(input)
+if isPointerDown(input) then
+resizing = true
+dragInput = input
+startPos = input.Position
+startSize = Vector2.new(frame.AbsoluteSize.X, frame.AbsoluteSize.Y)
+sizeSpring:Snap(startSize)
+end
+end)
+local c2 = UIS.InputChanged:Connect(function(input)
+if not resizing or not isPointerMove(input) then
+return
+end
+if dragInput and input.UserInputType == Enum.UserInputType.Touch and input ~= dragInput then
+return
+end
+local vp = Services.GetViewportSize()
+local delta = input.Position - startPos
+local effMaxX = math.min(maxSize.X, vp.X - 32)
+local effMaxY = math.min(maxSize.Y, vp.Y - 32)
+local nw = Services.Clamp(startSize.X + delta.X, minSize.X, math.max(minSize.X, effMaxX))
+local nh = Services.Clamp(startSize.Y + delta.Y, minSize.Y, math.max(minSize.Y, effMaxY))
+sizeSpring:SetTarget(Vector2.new(nw, nh))
+end)
+local c3 = UIS.InputEnded:Connect(function(input)
+if resizing and (input == dragInput or isPointerDown(input)) then
+resizing = false
+dragInput = nil
+end
+end)
+if maid then
+maid:Give(c1)
+maid:Give(c2)
+maid:Give(c3)
+end
+return {
+SnapSize = function(w, h)
+sizeSpring:Snap(Vector2.new(w, h))
+end,
+SetSize = function(w, h)
+sizeSpring:SetTarget(Vector2.new(w, h))
+end,
+}
+end
+return DragResize
+end
+__M["features/Config"]=function(require)
+local Services = require("core/Services")
+local Config = {}
+Config.__index = Config
+local function hasFS()
+return type(writefile) == "function"
+and type(readfile) == "function"
+and type(isfile) == "function"
+end
+local function ensureFolder(path)
+if type(isfolder) ~= "function" or type(makefolder) ~= "function" then
+return false
+end
+local ok, exists = pcall(isfolder, path)
+if not ok or not exists then
+pcall(makefolder, path)
+end
+return true
+end
+local function encodeValue(val)
+local t = typeof(val)
+if t == "Color3" then
+return {
+__type = "Color3",
+r = Services.Round(val.R, 4),
+g = Services.Round(val.G, 4),
+b = Services.Round(val.B, 4),
+}
+elseif t == "EnumItem" then
+return {
+__type = "EnumItem",
+enumType = tostring(val.EnumType),
+name = val.Name,
+}
+elseif t == "table" then
+if val.__type then
+return val
+end
+local out = {}
+for k, v in pairs(val) do
+out[tostring(k)] = encodeValue(v)
+end
+return out
+elseif t == "boolean" or t == "number" or t == "string" then
+return val
+end
+return nil
+end
+local function decodeValue(val)
+if type(val) ~= "table" then
+return val
+end
+if val.__type == "Color3" then
+return Color3.new(val.r or 1, val.g or 1, val.b or 1)
+elseif val.__type == "EnumItem" then
+if val.enumType == "KeyCode" and Enum.KeyCode[val.name] then
+return Enum.KeyCode[val.name]
+elseif val.enumType == "UserInputType" and Enum.UserInputType[val.name] then
+return Enum.UserInputType[val.name]
+end
+return val.name
+end
+local out = {}
+for k, v in pairs(val) do
+out[k] = decodeValue(v)
+end
+return out
+end
+function Config.new(folderName, extension)
+local self = setmetatable({
+Folder = folderName or "AkyrisHub/configs",
+Extension = extension or ".json",
+FileSystemAvailable = hasFS(),
+_memoryStore = {},
+_registry = {},
+}, Config)
+if self.FileSystemAvailable then
+local parts = self.Folder:split("/")
+local acc = ""
+for _, part in ipairs(parts) do
+if part ~= "" then
+acc = acc == "" and part or (acc .. "/" .. part)
+ensureFolder(acc)
+end
+end
+end
+return self
+end
+function Config:Register(flag, entry)
+if type(flag) ~= "string" or flag == "" then
+return
+end
+self._registry[flag] = entry
+end
+function Config:Unregister(flag)
+self._registry[flag] = nil
+end
+function Config:_filePath(name)
+local safe = tostring(name or "default"):gsub("[^%w%-%_ ]", ""):gsub("^%s+", ""):gsub("%s+$", "")
+if safe == "" then
+safe = "default"
+end
+return self.Folder .. "/" .. safe .. self.Extension, safe
+end
+function Config:_autoLoadPath()
+return self.Folder .. "/_autoload.txt"
+end
+function Config:Serialize()
+local payload = {
+__meta = {
+library = "Akyris Hub UI",
+version = "2.1.0",
+savedAt = os.time and os.time() or 0,
+},
+flags = {},
+}
+for flag, entry in pairs(self._registry) do
+if entry and type(entry.Get) == "function" then
+local ok, val = pcall(entry.Get)
+if ok and val ~= nil then
+payload.flags[flag] = encodeValue(val)
+end
+end
+end
+local HttpService = Services.HttpService
+if HttpService then
+local ok, json = pcall(HttpService.JSONEncode, HttpService, payload)
+if ok then
+return json
+end
+end
+return "{}"
+end
+function Config:Deserialize(json)
+local HttpService = Services.HttpService
+if not HttpService or type(json) ~= "string" then
+return false, "Invalid JSON payload"
+end
+local ok, decoded = pcall(HttpService.JSONDecode, HttpService, json)
+if not ok or type(decoded) ~= "table" then
+return false, "Failed to parse JSON config"
+end
+local flags = decoded.flags or decoded
+local applied = 0
+for flag, rawVal in pairs(flags) do
+local entry = self._registry[flag]
+if entry and type(entry.Set) == "function" then
+local val = decodeValue(rawVal)
+local setOk = pcall(entry.Set, val, true)
+if setOk then
+applied += 1
+end
+end
+end
+return true, applied
+end
+function Config:Save(name)
+local path, safeName = self:_filePath(name)
+local json = self:Serialize()
+self._memoryStore[safeName] = json
+if self.FileSystemAvailable then
+local ok, err = pcall(writefile, path, json)
+if not ok then
+return false, tostring(err)
+end
+end
+return true, safeName
+end
+function Config:Load(name)
+local path, safeName = self:_filePath(name)
+local json = nil
+if self.FileSystemAvailable then
+local ok, exists = pcall(isfile, path)
+if ok and exists then
+local readOk, content = pcall(readfile, path)
+if readOk and type(content) == "string" then
+json = content
+end
+end
+end
+if not json then
+json = self._memoryStore[safeName]
+end
+if not json then
+return false, "Config '" .. safeName .. "' not found"
+end
+return self:Deserialize(json)
+end
+function Config:Delete(name)
+local path, safeName = self:_filePath(name)
+self._memoryStore[safeName] = nil
+if self.FileSystemAvailable and type(delfile) == "function" then
+local ok, exists = pcall(isfile, path)
+if ok and exists then
+local delOk, err = pcall(delfile, path)
+if not delOk then
+return false, tostring(err)
+end
+end
+end
+if self:GetAutoLoad() == safeName then
+self:ClearAutoLoad()
+end
+return true, safeName
+end
+function Config:List()
+local names = {}
+local seen = {}
+if self.FileSystemAvailable and type(listfiles) == "function" then
+local ok, files = pcall(listfiles, self.Folder)
+if ok and type(files) == "table" then
+for _, f in ipairs(files) do
+local base = tostring(f):match("([^/\\]+)$") or tostring(f)
+if base:sub(-#self.Extension) == self.Extension then
+local clean = base:sub(1, -#self.Extension - 1)
+if clean ~= "" and not seen[clean] then
+seen[clean] = true
+table.insert(names, clean)
+end
+end
+end
+end
+end
+for k in pairs(self._memoryStore) do
+if not seen[k] then
+seen[k] = true
+table.insert(names, k)
+end
+end
+table.sort(names)
+return names
+end
+function Config:SetAutoLoad(name)
+local _, safeName = self:_filePath(name)
+self._autoLoadMem = safeName
+if self.FileSystemAvailable then
+pcall(writefile, self:_autoLoadPath(), safeName)
+end
+return true, safeName
+end
+function Config:GetAutoLoad()
+if self.FileSystemAvailable then
+local path = self:_autoLoadPath()
+local ok, exists = pcall(isfile, path)
+if ok and exists then
+local readOk, content = pcall(readfile, path)
+if readOk and type(content) == "string" then
+local trimmed = Services.Trim(content)
+if trimmed ~= "" then
+return trimmed
+end
+end
+end
+end
+return self._autoLoadMem
+end
+function Config:ClearAutoLoad()
+self._autoLoadMem = nil
+if self.FileSystemAvailable and type(delfile) == "function" then
+local path = self:_autoLoadPath()
+local ok, exists = pcall(isfile, path)
+if ok and exists then
+pcall(delfile, path)
+end
+end
+end
+function Config:ExportToClipboard()
+local json = self:Serialize()
+local ok = Services.CopyToClipboard(json)
+return ok, json
+end
+function Config:Import(jsonString)
+if type(jsonString) ~= "string" or Services.Trim(jsonString) == "" then
+return false, "Empty JSON string"
+end
+return self:Deserialize(jsonString)
+end
+function Config:ImportFromClipboard()
+local readClip = getclipboard or readclipboard or (typeof(syn) == "table" and syn.read_clipboard)
+if type(readClip) ~= "function" then
+return false, "Clipboard read API unavailable in this environment"
+end
+local ok, content = pcall(readClip)
+if not ok or type(content) ~= "string" then
+return false, "Failed to read clipboard"
+end
+return self:Import(content)
+end
+return Config
+end
+__M["features/Notify"]=function(require)
+local Services = require("core/Services")
+local Animation = require("core/Animation")
+local Icons = require("core/Icons")
+local Notify = {}
+local TYPE_META = {
+info = { Token = "Info", Icon = "info", Label = "INFO" },
+success = { Token = "Success", Icon = "check", Label = "SUCCESS" },
+warning = { Token = "Warning", Icon = "warning", Label = "WARNING" },
+warn = { Token = "Warning", Icon = "warning", Label = "WARNING" },
+error = { Token = "Danger", Icon = "error", Label = "ERROR" },
+danger = { Token = "Danger", Icon = "error", Label = "ERROR" },
+}
+function Notify.CreateManager(screenGui, themeManager, maid)
+local mgr = {
+_active = {},
+_maxStack = 5,
+}
+local container = Services.Create("Frame", {
+Name = "AkyrisNotifications",
+BackgroundTransparency = 1,
+AnchorPoint = Vector2.new(1, 1),
+Position = UDim2.new(1, -20, 1, -20),
+Size = UDim2.new(0, 324, 1, -40),
+ZIndex = 900,
+Parent = screenGui,
+}, {
+Services.Create("UIListLayout", {
+Padding = UDim.new(0, 10),
+FillDirection = Enum.FillDirection.Vertical,
+HorizontalAlignment = Enum.HorizontalAlignment.Right,
+VerticalAlignment = Enum.VerticalAlignment.Bottom,
+SortOrder = Enum.SortOrder.LayoutOrder,
+}),
+})
+if maid then
+maid:Give(container)
+end
+local counter = 0
+function mgr:Push(options)
+if type(options) == "string" then
+options = { Content = options }
+end
+options = options or {}
+local title = options.Title or "Akyris Hub"
+local content = options.Content or options.Description or options.Message or ""
+local duration = tonumber(options.Duration) or 4.2
+local nType = string.lower(tostring(options.Type or "info"))
+local meta = TYPE_META[nType] or TYPE_META.info
+local theme = themeManager.Current
+local accentColor = options.Color or theme[meta.Token] or theme.Accent
+counter += 1
+if #self._active >= self._maxStack then
+local oldest = self._active[1]
+if oldest and oldest.Dismiss then
+oldest.Dismiss()
+end
+end
+local slot = Services.Create("Frame", {
+Name = "ToastSlot_" .. counter,
+BackgroundTransparency = 1,
+Size = UDim2.new(1, 0, 0, 0),
+AutomaticSize = Enum.AutomaticSize.Y,
+LayoutOrder = counter,
+ClipsDescendants = false,
+ZIndex = 901,
+Parent = container,
+})
+local hasAction = type(options.Action) == "table" and type(options.Action.Callback) == "function"
+local card = Services.Create("Frame", {
+Name = "Card",
+AnchorPoint = Vector2.new(0, 0),
+Position = UDim2.fromOffset(360, 0),
+Size = UDim2.new(1, 0, 0, 0),
+AutomaticSize = Enum.AutomaticSize.Y,
+BackgroundColor3 = theme.SurfaceElevated,
+BackgroundTransparency = 0.06,
+BorderSizePixel = 0,
+ClipsDescendants = true,
+ZIndex = 902,
+Parent = slot,
+}, {
+Services.Corner(12),
+})
+local stroke = Services.Stroke(theme.Border, 1, 0.84)
+stroke.Parent = card
+Services.Create("UIGradient", {
+Color = ColorSequence.new({
+ColorSequenceKeypoint.new(0, Color3.fromRGB(255, 255, 255)),
+ColorSequenceKeypoint.new(1, Color3.fromRGB(215, 220, 235)),
+}),
+Rotation = 90,
+Parent = card,
+})
+Services.Create("Frame", {
+Name = "AccentBar",
+BackgroundColor3 = accentColor,
+BorderSizePixel = 0,
+Size = UDim2.new(0, 3, 1, -18),
+Position = UDim2.fromOffset(0, 9),
+ZIndex = 904,
+Parent = card,
+}, {
+Services.Corner(4),
+})
+local body = Services.Create("Frame", {
+Name = "Body",
+BackgroundTransparency = 1,
+Size = UDim2.new(1, 0, 0, 0),
+AutomaticSize = Enum.AutomaticSize.Y,
+ZIndex = 903,
+Parent = card,
+}, {
+Services.Padding(12, 12, 14, 14),
+Services.ListLayout(10, Enum.FillDirection.Horizontal, Enum.HorizontalAlignment.Left, Enum.VerticalAlignment.Top),
+})
+local iconBox = Services.Create("Frame", {
+Name = "IconBox",
+BackgroundColor3 = accentColor,
+BackgroundTransparency = 0.84,
+Size = UDim2.fromOffset(30, 30),
+LayoutOrder = 1,
+ZIndex = 904,
+Parent = body,
+}, {
+Services.Corner(8),
+})
+Services.Stroke(accentColor, 1, 0.65).Parent = iconBox
+Icons.Render(iconBox, options.Icon or meta.Icon, accentColor, 14, 905)
+local textCol = Services.Create("Frame", {
+Name = "TextCol",
+BackgroundTransparency = 1,
+Size = UDim2.new(1, -66, 0, 0),
+AutomaticSize = Enum.AutomaticSize.Y,
+LayoutOrder = 2,
+ZIndex = 904,
+Parent = body,
+}, {
+Services.ListLayout(3, Enum.FillDirection.Vertical),
+})
+Services.Create("TextLabel", {
+Name = "Title",
+BackgroundTransparency = 1,
+Size = UDim2.new(1, 0, 0, 16),
+Font = Enum.Font.GothamBold,
+Text = tostring(title),
+TextSize = 13,
+TextColor3 = theme.Text,
+TextXAlignment = Enum.TextXAlignment.Left,
+TextTruncate = Enum.TextTruncate.AtEnd,
+LayoutOrder = 1,
+ZIndex = 904,
+Parent = textCol,
+})
+if content ~= "" then
+Services.Create("TextLabel", {
+Name = "Content",
+BackgroundTransparency = 1,
+Size = UDim2.new(1, 0, 0, 0),
+AutomaticSize = Enum.AutomaticSize.Y,
+Font = Enum.Font.Gotham,
+Text = tostring(content),
+TextSize = 12,
+TextColor3 = theme.TextMuted,
+TextXAlignment = Enum.TextXAlignment.Left,
+TextWrapped = true,
+RichText = true,
+LayoutOrder = 2,
+ZIndex = 904,
+Parent = textCol,
+})
+end
+local dismissed = false
+local record = {}
+local function dismiss()
+if dismissed then
+return
+end
+dismissed = true
+for i, item in ipairs(self._active) do
+if item == record then
+table.remove(self._active, i)
+break
+end
+end
+Animation.Tween(card, {
+Position = UDim2.fromOffset(370, 0),
+BackgroundTransparency = 1,
+}, 0.24, Enum.EasingStyle.Quart, Enum.EasingDirection.In)
+Animation.Tween(stroke, { Transparency = 1 }, 0.2)
+task.delay(0.26, function()
+if slot and slot.Parent then
+slot:Destroy()
+end
+end)
+end
+record.Dismiss = dismiss
+table.insert(self._active, record)
+if hasAction then
+local actionBtn = Services.Create("TextButton", {
+Name = "ActionBtn",
+BackgroundColor3 = accentColor,
+BackgroundTransparency = 0.82,
+Size = UDim2.fromOffset(0, 24),
+AutomaticSize = Enum.AutomaticSize.X,
+Font = Enum.Font.GothamSemibold,
+Text = tostring(options.Action.Text or "Action"),
+TextSize = 11,
+TextColor3 = accentColor,
+AutoButtonColor = false,
+LayoutOrder = 3,
+ZIndex = 905,
+Parent = textCol,
+}, {
+Services.Corner(6),
+Services.Padding(0, 10, 0, 10),
+})
+Services.Stroke(accentColor, 1, 0.55).Parent = actionBtn
+actionBtn.MouseButton1Click:Connect(function()
+Services.SpawnCallback(options.Action.Callback)
+dismiss()
+end)
+end
+local closeBtn = Services.Create("TextButton", {
+Name = "CloseBtn",
+BackgroundTransparency = 1,
+Size = UDim2.fromOffset(22, 22),
+Text = "",
+AutoButtonColor = false,
+LayoutOrder = 3,
+ZIndex = 905,
+Parent = body,
+})
+Icons.BuildClose(closeBtn, theme.TextDim, 10)
+closeBtn.MouseButton1Click:Connect(dismiss)
+local progressTrack = Services.Create("Frame", {
+Name = "ProgressTrack",
+AnchorPoint = Vector2.new(0, 1),
+Position = UDim2.fromScale(0, 1),
+Size = UDim2.new(1, 0, 0, 2),
+BackgroundColor3 = theme.Border,
+BackgroundTransparency = 0.92,
+BorderSizePixel = 0,
+ZIndex = 904,
+Parent = card,
+})
+local progressFill = Services.Create("Frame", {
+Name = "Fill",
+Size = UDim2.fromScale(1, 1),
+BackgroundColor3 = accentColor,
+BorderSizePixel = 0,
+ZIndex = 905,
+Parent = progressTrack,
+})
+local slideSpring = Animation.Spring.new(360, 280, 26, function(x)
+if card and card.Parent and not dismissed then
+card.Position = UDim2.fromOffset(math.floor(x + 0.5), 0)
+end
+end)
+slideSpring:SetTarget(0)
+local clickArea = Services.Create("TextButton", {
+Name = "DismissOverlay",
+BackgroundTransparency = 1,
+Size = UDim2.fromScale(1, 1),
+Text = "",
+ZIndex = 902,
+Parent = card,
+})
+clickArea.MouseButton1Click:Connect(dismiss)
+if duration > 0 then
+Animation.Tween(progressFill, {
+Size = UDim2.fromScale(0, 1),
+}, duration, Enum.EasingStyle.Linear, Enum.EasingDirection.Out)
+task.delay(duration, dismiss)
+else
+progressTrack.Visible = false
+end
+return record
+end
+function mgr:ClearAll()
+local snapshot = table.clone(self._active)
+for _, item in ipairs(snapshot) do
+if item.Dismiss then
+item.Dismiss()
+end
+end
+end
+return mgr
+end
+return Notify
+end
+__M["features/KeySystem"]=function(require)
+local Services = require("core/Services")
+local Animation = require("core/Animation")
+local Icons = require("core/Icons")
+local KeySystem = {}
+function KeySystem.ClearSavedKey(fileName)
+local path = "AkyrisHub/" .. tostring(fileName or "AkyrisHubKey"):gsub("[^%w%-%_]", "") .. ".key"
+if type(delfile) == "function" and type(isfile) == "function" then
+local ok, exists = pcall(isfile, path)
+if ok and exists then
+pcall(delfile, path)
+return true
+end
+end
+return false
+end
+function KeySystem.Prompt(screenGui, themeManager, options, notifyMgr)
+options = options or {}
+local theme = themeManager.Current
+local keys = options.Keys or options.Key or {}
+if type(keys) == "string" then
+keys = { keys }
+end
+local saveKey = options.SaveKey ~= false
+local fileName = options.FileName or "AkyrisHubKey"
+local maxAttempts = tonumber(options.MaxAttempts) or 5
+local verifyFn = options.Verify
+local keyLink = options.KeyLink or options.GetKeyUrl
+local storagePath = "AkyrisHub/" .. tostring(fileName):gsub("[^%w%-%_]", "") .. ".key"
+local function checkKey(candidate)
+local trimmed = Services.Trim(candidate)
+if trimmed == "" then
+return false, "Please enter a valid key."
+end
+if type(verifyFn) == "function" then
+local ok, valid, msg = pcall(verifyFn, trimmed)
+if not ok then
+return false, "Verification error: " .. tostring(valid)
+end
+return valid == true, msg or (valid and "Key accepted!" or "Invalid key.")
+end
+for _, k in ipairs(keys) do
+if tostring(k) == trimmed then
+return true, "Key verified!"
+end
+end
+return false, "Invalid key. Try again."
+end
+if saveKey and type(isfile) == "function" and type(readfile) == "function" then
+local ok, exists = pcall(isfile, storagePath)
+if ok and exists then
+local rOk, saved = pcall(readfile, storagePath)
+if rOk and type(saved) == "string" then
+local valid = checkKey(saved)
+if valid then
+return true
+end
+end
+end
+end
+local overlay = Services.Create("Frame", {
+Name = "AkyrisKeySystem",
+BackgroundColor3 = Color3.fromRGB(4, 5, 10),
+BackgroundTransparency = 1,
+Size = UDim2.fromScale(1, 1),
+ZIndex = 950,
+Parent = screenGui,
+})
+Animation.Tween(overlay, { BackgroundTransparency = 0.42 }, "Smooth")
+local card = Services.Create("Frame", {
+Name = "KeyCard",
+AnchorPoint = Vector2.new(0.5, 0.5),
+Position = UDim2.fromScale(0.5, 0.5),
+Size = UDim2.fromOffset(400, 0),
+AutomaticSize = Enum.AutomaticSize.Y,
+BackgroundColor3 = theme.Background,
+BackgroundTransparency = 0.04,
+BorderSizePixel = 0,
+ClipsDescendants = true,
+ZIndex = 951,
+Parent = overlay,
+}, {
+Services.Corner(16),
+})
+local cardScale = Services.Create("UIScale", { Scale = 0.90, Parent = card })
+Services.Stroke(theme.Border, 1, 0.84).Parent = card
+Services.Create("Frame", {
+BackgroundColor3 = theme.Accent,
+BorderSizePixel = 0,
+Size = UDim2.new(1, 0, 0, 3),
+ZIndex = 953,
+Parent = card,
+}, {
+Services.Create("UIGradient", {
+Color = ColorSequence.new({
+ColorSequenceKeypoint.new(0, theme.Accent),
+ColorSequenceKeypoint.new(1, theme.AccentSecondary),
+}),
+}),
+})
+local inner = Services.Create("Frame", {
+BackgroundTransparency = 1,
+Size = UDim2.new(1, 0, 0, 0),
+AutomaticSize = Enum.AutomaticSize.Y,
+ZIndex = 952,
+Parent = card,
+}, {
+Services.Padding(24, 24, 22, 24),
+Services.ListLayout(14, Enum.FillDirection.Vertical),
+})
+local header = Services.Create("Frame", {
+BackgroundTransparency = 1,
+Size = UDim2.new(1, 0, 0, 42),
+LayoutOrder = 1,
+ZIndex = 952,
+Parent = inner,
+}, {
+Services.ListLayout(12, Enum.FillDirection.Horizontal, Enum.HorizontalAlignment.Left, Enum.VerticalAlignment.Center),
+})
+local logoWrap = Services.Create("Frame", {
+BackgroundColor3 = theme.SurfaceElevated,
+Size = UDim2.fromOffset(38, 38),
+ZIndex = 953,
+Parent = header,
+}, {
+Services.Corner(10),
+})
+Services.Stroke(theme.Accent, 1, 0.58).Parent = logoWrap
+Icons.BuildLogo(logoWrap, theme.Accent, theme.AccentSecondary, 22)
+local titleCol = Services.Create("Frame", {
+BackgroundTransparency = 1,
+Size = UDim2.new(1, -52, 0, 38),
+ZIndex = 953,
+Parent = header,
+}, {
+Services.ListLayout(2, Enum.FillDirection.Vertical, Enum.HorizontalAlignment.Left, Enum.VerticalAlignment.Center),
+})
+Services.Create("TextLabel", {
+BackgroundTransparency = 1,
+Size = UDim2.new(1, 0, 0, 20),
+Font = Enum.Font.GothamBold,
+Text = options.Title or "Akyris Key System",
+TextSize = 17,
+TextColor3 = theme.Text,
+TextXAlignment = Enum.TextXAlignment.Left,
+ZIndex = 953,
+Parent = titleCol,
+})
+Services.Create("TextLabel", {
+BackgroundTransparency = 1,
+Size = UDim2.new(1, 0, 0, 14),
+Font = Enum.Font.Gotham,
+Text = options.Subtitle or "Enter your access key to continue",
+TextSize = 12,
+TextColor3 = theme.TextMuted,
+TextXAlignment = Enum.TextXAlignment.Left,
+ZIndex = 953,
+Parent = titleCol,
+})
+if options.Note and options.Note ~= "" then
+local noteBox = Services.Create("Frame", {
+BackgroundColor3 = theme.Surface,
+Size = UDim2.new(1, 0, 0, 0),
+AutomaticSize = Enum.AutomaticSize.Y,
+LayoutOrder = 2,
+ZIndex = 952,
+Parent = inner,
+}, {
+Services.Corner(10),
+Services.Padding(10, 12, 10, 12),
+})
+Services.Stroke(theme.Border, 1, 0.92).Parent = noteBox
+Services.Create("TextLabel", {
+BackgroundTransparency = 1,
+Size = UDim2.new(1, 0, 0, 0),
+AutomaticSize = Enum.AutomaticSize.Y,
+Font = Enum.Font.Gotham,
+Text = tostring(options.Note),
+TextSize = 12,
+TextColor3 = theme.TextMuted,
+TextWrapped = true,
+TextXAlignment = Enum.TextXAlignment.Left,
+ZIndex = 953,
+Parent = noteBox,
+})
+end
+local inputWrap = Services.Create("Frame", {
+BackgroundColor3 = theme.Input,
+Size = UDim2.new(1, 0, 0, 42),
+LayoutOrder = 3,
+ZIndex = 952,
+Parent = inner,
+}, {
+Services.Corner(10),
+Services.Padding(0, 12, 0, 12),
+})
+local inputStroke = Services.Stroke(theme.Border, 1, 0.84)
+inputStroke.Parent = inputWrap
+local keyBox = Services.Create("TextBox", {
+BackgroundTransparency = 1,
+Size = UDim2.fromScale(1, 1),
+Font = Enum.Font.GothamMedium,
+PlaceholderText = options.Placeholder or "Paste your key here...",
+PlaceholderColor3 = theme.TextDim,
+Text = "",
+TextSize = 13,
+TextColor3 = theme.Text,
+TextXAlignment = Enum.TextXAlignment.Left,
+ClearTextOnFocus = false,
+ZIndex = 953,
+Parent = inputWrap,
+})
+keyBox.Focused:Connect(function()
+Animation.Tween(inputStroke, { Color = theme.Accent, Transparency = 0.25 }, "Fast")
+end)
+keyBox.FocusLost:Connect(function()
+Animation.Tween(inputStroke, { Color = theme.Border, Transparency = 0.84 }, "Fast")
+end)
+local statusLabel = Services.Create("TextLabel", {
+BackgroundTransparency = 1,
+Size = UDim2.new(1, 0, 0, 16),
+Font = Enum.Font.GothamMedium,
+Text = "",
+TextSize = 12,
+TextColor3 = theme.Danger,
+TextXAlignment = Enum.TextXAlignment.Left,
+Visible = false,
+LayoutOrder = 4,
+ZIndex = 953,
+Parent = inner,
+})
+local btnRow = Services.Create("Frame", {
+BackgroundTransparency = 1,
+Size = UDim2.new(1, 0, 0, 38),
+LayoutOrder = 5,
+ZIndex = 952,
+Parent = inner,
+}, {
+Services.ListLayout(10, Enum.FillDirection.Horizontal, Enum.HorizontalAlignment.Left, Enum.VerticalAlignment.Center),
+})
+local hasLink = keyLink and keyLink ~= ""
+local verifyBtn = Services.Create("TextButton", {
+BackgroundColor3 = theme.Accent,
+Size = hasLink and UDim2.new(0.62, -5, 1, 0) or UDim2.fromScale(1, 1),
+Font = Enum.Font.GothamBold,
+Text = "Verify Key",
+TextSize = 13,
+TextColor3 = Color3.fromRGB(255, 255, 255),
+AutoButtonColor = false,
+ClipsDescendants = true,
+ZIndex = 953,
+Parent = btnRow,
+}, {
+Services.Corner(10),
+})
+if hasLink then
+local getKeyBtn = Services.Create("TextButton", {
+BackgroundColor3 = theme.SurfaceElevated,
+Size = UDim2.new(0.38, -5, 1, 0),
+Font = Enum.Font.GothamSemibold,
+Text = "Get Key",
+TextSize = 13,
+TextColor3 = theme.Text,
+AutoButtonColor = false,
+ClipsDescendants = true,
+ZIndex = 953,
+Parent = btnRow,
+}, {
+Services.Corner(10),
+})
+Services.Stroke(theme.Border, 1, 0.86).Parent = getKeyBtn
+getKeyBtn.MouseButton1Click:Connect(function()
+local copied = Services.CopyToClipboard(keyLink)
+statusLabel.Visible = true
+statusLabel.TextColor3 = theme.Info
+statusLabel.Text = copied and "Key link copied to clipboard!" or ("Link: " .. tostring(keyLink))
+if notifyMgr then
+notifyMgr:Push({
+Title = "Key Link",
+Content = copied and "Copied key link to clipboard." or tostring(keyLink),
+Type = "info",
+Duration = 3,
+})
+end
+end)
+end
+local popSpring = Animation.Spring.new(0.90, 300, 22, function(s)
+cardScale.Scale = s
+end)
+popSpring:SetTarget(1)
+local done = false
+local authorized = false
+local attempts = 0
+local function finish(success)
+if done then
+return
+end
+done = true
+authorized = success
+Animation.Tween(cardScale, { Scale = 0.92 }, 0.2, Enum.EasingStyle.Quart, Enum.EasingDirection.In)
+Animation.Tween(overlay, { BackgroundTransparency = 1 }, 0.24)
+Animation.Tween(card, { BackgroundTransparency = 1 }, 0.22)
+task.wait(0.26)
+popSpring:Destroy()
+if overlay and overlay.Parent then
+overlay:Destroy()
+end
+end
+local function submit()
+local candidate = keyBox.Text
+verifyBtn.Text = "Verifying..."
+local ok, msg = checkKey(candidate)
+if ok then
+statusLabel.Visible = true
+statusLabel.TextColor3 = theme.Success
+statusLabel.Text = msg or "Access granted!"
+verifyBtn.Text = "Verified ✓"
+Animation.Tween(verifyBtn, { BackgroundColor3 = theme.Success }, "Fast")
+if saveKey and type(writefile) == "function" then
+if type(isfolder) == "function" and type(makefolder) == "function" then
+pcall(function()
+if not isfolder("AkyrisHub") then
+makefolder("AkyrisHub")
+end
+end)
+end
+pcall(writefile, storagePath, Services.Trim(candidate))
+end
+task.delay(0.38, function()
+finish(true)
+end)
+else
+attempts += 1
+verifyBtn.Text = "Verify Key"
+statusLabel.Visible = true
+statusLabel.TextColor3 = theme.Danger
+local remaining = maxAttempts - attempts
+statusLabel.Text = string.format("%s (%d attempt%s left)", tostring(msg), math.max(0, remaining), remaining == 1 and "" or "s")
+Animation.Shake(card, 9, 0.36)
+Animation.Tween(inputStroke, { Color = theme.Danger, Transparency = 0.1 }, "Fast")
+if attempts >= maxAttempts then
+task.delay(0.6, function()
+finish(false)
+end)
+end
+end
+end
+verifyBtn.MouseButton1Click:Connect(function()
+Animation.Ripple(verifyBtn, nil, Color3.fromRGB(255, 255, 255), 0.72)
+submit()
+end)
+keyBox.FocusLost:Connect(function(enterPressed)
+if enterPressed then
+submit()
+end
+end)
+while not done do
+task.wait(0.05)
+end
+return authorized
+end
+return KeySystem
+end
+__M["features/Tooltip"]=function(require)
+local Services = require("core/Services")
+local Animation = require("core/Animation")
+local Tooltip = {}
+local UIS = Services.UserInputService
+function Tooltip.CreateManager(screenGui, themeMgr, maid)
+local mgr = {}
+local card = Services.Create("Frame", {
+Name = "AkyrisTooltip",
+BackgroundColor3 = themeMgr.Current.SurfaceElevated,
+BackgroundTransparency = 1,
+BorderSizePixel = 0,
+Size = UDim2.fromOffset(0, 0),
+AutomaticSize = Enum.AutomaticSize.XY,
+Visible = false,
+ZIndex = 980,
+Parent = screenGui,
+}, {
+Services.Corner(8),
+Services.Padding(6, 10, 6, 10),
+})
+themeMgr:Bind(card, "BackgroundColor3", "SurfaceElevated")
+local stroke = Services.Stroke(themeMgr.Current.Border, 1, 1)
+stroke.Parent = card
+themeMgr:Bind(stroke, "Color", "Border")
+local label = Services.Create("TextLabel", {
+BackgroundTransparency = 1,
+Size = UDim2.fromOffset(0, 0),
+AutomaticSize = Enum.AutomaticSize.XY,
+Font = Enum.Font.GothamMedium,
+Text = "",
+TextSize = 11,
+TextColor3 = themeMgr.Current.Text,
+TextTransparency = 1,
+TextWrapped = true,
+RichText = true,
+ZIndex = 981,
+Parent = card,
+})
+themeMgr:Bind(label, "TextColor3", "Text")
+local maxSize = Services.Create("UISizeConstraint", {
+MaxSize = Vector2.new(240, 120),
+Parent = card,
+})
+_ = maxSize
+local activeOwner = nil
+local hoverToken = 0
+local function positionAt(pos)
+local vp = Services.GetViewportSize()
+local w = card.AbsoluteSize.X
+local h = card.AbsoluteSize.Y
+local x = pos.X + 14
+local y = pos.Y + 14
+if x + w + 12 > vp.X then
+x = math.max(12, pos.X - w - 12)
+end
+if y + h + 12 > vp.Y then
+y = math.max(12, pos.Y - h - 12)
+end
+card.Position = UDim2.fromOffset(math.floor(x + 0.5), math.floor(y + 0.5))
+end
+if UIS and UIS.InputChanged then
+maid:Connect(UIS.InputChanged, function(input)
+if activeOwner and input.UserInputType == Enum.UserInputType.MouseMovement and card.Visible then
+positionAt(input.Position)
+end
+end)
+end
+function mgr:Show(owner, text)
+if not text or text == "" then
+return
+end
+hoverToken += 1
+local myToken = hoverToken
+activeOwner = owner
+task.delay(0.28, function()
+if activeOwner == owner and hoverToken == myToken and card and card.Parent then
+label.Text = tostring(text)
+card.Visible = true
+if UIS and UIS.GetMouseLocation then
+local ok, mp = pcall(function() return UIS:GetMouseLocation() end)
+if ok and mp then
+positionAt(mp)
+end
+end
+Animation.Tween(card, { BackgroundTransparency = 0.06 }, 0.16)
+Animation.Tween(stroke, { Transparency = themeMgr.Current.BorderStrongTransparency }, 0.16)
+Animation.Tween(label, { TextTransparency = 0 }, 0.16)
+end
+end)
+end
+function mgr:Hide(owner)
+if owner and activeOwner ~= owner then
+return
+end
+hoverToken += 1
+activeOwner = nil
+if card and card.Parent then
+Animation.Tween(card, { BackgroundTransparency = 1 }, 0.12)
+Animation.Tween(stroke, { Transparency = 1 }, 0.12)
+Animation.Tween(label, { TextTransparency = 1 }, 0.12)
+task.delay(0.13, function()
+if not activeOwner and card and card.Parent then
+card.Visible = false
+end
+end)
+end
+end
+function mgr:Attach(guiObject, textOrFn)
+if not guiObject or not textOrFn then
+return
+end
+guiObject.MouseEnter:Connect(function()
+local txt = type(textOrFn) == "function" and textOrFn() or textOrFn
+self:Show(guiObject, txt)
+end)
+guiObject.MouseLeave:Connect(function()
+self:Hide(guiObject)
+end)
+end
+if maid then
+maid:Give(card)
+end
+return mgr
+end
+return Tooltip
+end
+__M["features/KeybindHUD"]=function(require)
+local Services = require("core/Services")
+local Icons = require("core/Icons")
+local DragResize = require("features/DragResize")
+local KeybindHUD = {}
+function KeybindHUD.CreateManager(screenGui, themeMgr, maid, initialVisible)
+local mgr = {
+_entries = {},
+_visible = initialVisible == true,
+}
+local panel = Services.Create("Frame", {
+Name = "AkyrisKeybindHUD",
+Position = UDim2.fromOffset(20, 148),
+Size = UDim2.fromOffset(210, 0),
+AutomaticSize = Enum.AutomaticSize.Y,
+BackgroundColor3 = themeMgr.Current.Background,
+BackgroundTransparency = 0.12,
+BorderSizePixel = 0,
+Visible = mgr._visible,
+ZIndex = 740,
+Parent = screenGui,
+}, {
+Services.Corner(12),
+})
+themeMgr:Bind(panel, "BackgroundColor3", "Background")
+local stroke = Services.Stroke(themeMgr.Current.Border, 1, 0.84)
+stroke.Parent = panel
+themeMgr:Bind(stroke, "Color", "Border")
+local header = Services.Create("Frame", {
+Size = UDim2.new(1, 0, 0, 32),
+BackgroundColor3 = themeMgr.Current.Topbar,
+BackgroundTransparency = 0.3,
+BorderSizePixel = 0,
+ZIndex = 741,
+Parent = panel,
+}, {
+Services.Corner(12),
+Services.Padding(0, 10, 0, 10),
+Services.ListLayout(7, Enum.FillDirection.Horizontal, Enum.HorizontalAlignment.Left, Enum.VerticalAlignment.Center),
+})
+themeMgr:Bind(header, "BackgroundColor3", "Topbar")
+local icoWrap = Services.Create("Frame", {
+BackgroundTransparency = 1,
+Size = UDim2.fromOffset(14, 14),
+LayoutOrder = 1,
+ZIndex = 742,
+Parent = header,
+})
+Icons.BuildLogo(icoWrap, themeMgr.Current.Accent, themeMgr.Current.AccentSecondary, 12)
+local hTitle = Services.Create("TextLabel", {
+BackgroundTransparency = 1,
+Size = UDim2.new(1, -24, 1, 0),
+Font = Enum.Font.GothamBold,
+Text = "Keybinds",
+TextSize = 12,
+TextColor3 = themeMgr.Current.Text,
+TextXAlignment = Enum.TextXAlignment.Left,
+LayoutOrder = 2,
+ZIndex = 742,
+Parent = header,
+})
+themeMgr:Bind(hTitle, "TextColor3", "Text")
+local list = Services.Create("Frame", {
+Name = "Rows",
+BackgroundTransparency = 1,
+Position = UDim2.fromOffset(0, 32),
+Size = UDim2.new(1, 0, 0, 0),
+AutomaticSize = Enum.AutomaticSize.Y,
+ZIndex = 741,
+Parent = panel,
+}, {
+Services.Padding(4, 10, 10, 10),
+Services.ListLayout(5, Enum.FillDirection.Vertical),
+})
+local emptyLabel = Services.Create("TextLabel", {
+BackgroundTransparency = 1,
+Size = UDim2.new(1, 0, 0, 18),
+Font = Enum.Font.Gotham,
+Text = "No active keybinds",
+TextSize = 11,
+TextColor3 = themeMgr.Current.TextDim,
+TextXAlignment = Enum.TextXAlignment.Left,
+Visible = true,
+ZIndex = 742,
+Parent = list,
+})
+themeMgr:Bind(emptyLabel, "TextColor3", "TextDim")
+DragResize.MakeDraggable(panel, header, { Clamp = true, Smooth = true }, maid)
+if maid then
+maid:Give(panel)
+end
+local function formatKey(k)
+if typeof(k) == "EnumItem" then
+if k == Enum.KeyCode.None then
+return "—"
+end
+return k.Name
+:gsub("RightControl", "RCtrl")
+:gsub("LeftControl", "LCtrl")
+:gsub("RightShift", "RShift")
+:gsub("LeftShift", "LShift")
+:gsub("MouseButton", "MB")
+end
+return tostring(k or "—")
+end
+local function refreshVisibility()
+local anyActive = false
+for _, entry in pairs(mgr._entries) do
+if entry.Active and entry.Key ~= Enum.KeyCode.None then
+anyActive = true
+break
+end
+end
+emptyLabel.Visible = not anyActive
+end
+function mgr:Register(id, name, key, mode, active)
+if self._entries[id] then
+self:Update(id, key, active, name)
+return
+end
+local row = Services.Create("Frame", {
+Name = "KB_" .. tostring(id),
+BackgroundColor3 = themeMgr.Current.Surface,
+BackgroundTransparency = 0.25,
+BorderSizePixel = 0,
+Size = UDim2.new(1, 0, 0, 24),
+Visible = active == true and key ~= Enum.KeyCode.None,
+ZIndex = 742,
+Parent = list,
+}, {
+Services.Corner(6),
+Services.Padding(0, 8, 0, 8),
+})
+themeMgr:Bind(row, "BackgroundColor3", "Surface")
+local nameLbl = Services.Create("TextLabel", {
+BackgroundTransparency = 1,
+Size = UDim2.new(1, -56, 1, 0),
+Font = Enum.Font.GothamMedium,
+Text = tostring(name),
+TextSize = 11,
+TextColor3 = themeMgr.Current.Text,
+TextXAlignment = Enum.TextXAlignment.Left,
+TextTruncate = Enum.TextTruncate.AtEnd,
+ZIndex = 743,
+Parent = row,
+})
+themeMgr:Bind(nameLbl, "TextColor3", "Text")
+local keyLbl = Services.Create("TextLabel", {
+AnchorPoint = Vector2.new(1, 0.5),
+Position = UDim2.fromScale(1, 0.5),
+Size = UDim2.fromOffset(0, 16),
+AutomaticSize = Enum.AutomaticSize.X,
+BackgroundColor3 = themeMgr.Current.Accent,
+BackgroundTransparency = 0.80,
+Font = Enum.Font.GothamBold,
+Text = formatKey(key),
+TextSize = 10,
+TextColor3 = themeMgr.Current.Accent,
+ZIndex = 743,
+Parent = row,
+}, {
+Services.Corner(4),
+Services.Padding(0, 5, 0, 5),
+})
+themeMgr:Bind(keyLbl, "BackgroundColor3", "Accent")
+themeMgr:Bind(keyLbl, "TextColor3", "Accent")
+self._entries[id] = {
+Name = name,
+Key = key,
+Mode = mode or "Toggle",
+Active = active == true,
+Row = row,
+NameLabel = nameLbl,
+KeyLabel = keyLbl,
+}
+refreshVisibility()
+end
+function mgr:Update(id, key, active, name)
+local entry = self._entries[id]
+if not entry then
+return
+end
+if name ~= nil then
+entry.Name = name
+entry.NameLabel.Text = tostring(name)
+end
+if key ~= nil then
+entry.Key = key
+entry.KeyLabel.Text = formatKey(key)
+end
+if active ~= nil then
+entry.Active = active == true
+end
+entry.Row.Visible = entry.Active and entry.Key ~= Enum.KeyCode.None
+refreshVisibility()
+end
+function mgr:SetVisible(state)
+self._visible = state == true
+panel.Visible = self._visible
+end
+function mgr:IsVisible()
+return self._visible
+end
+return mgr
+end
+return KeybindHUD
+end
+__M["components/Helpers"]=function(require)
+local Helpers = {}
+function Helpers.RegisterElement(ctx, meta)
+if meta.Frame and meta.Name and meta.Name ~= "" then
+table.insert(ctx.SearchIndex, {
+Name = meta.Name or "",
+Description = meta.Description or "",
+Tab = ctx.Tab,
+Frame = meta.Frame,
+Section = ctx.SectionName or "",
+})
+end
+if meta.Flag and meta.Flag ~= "" then
+if ctx.Elements then
+ctx.Elements[meta.Flag] = meta.API
+end
+if ctx.Flags and meta.Value ~= nil then
+ctx.Flags[meta.Flag] = meta.Value
+end
+end
+if meta.Tooltip and ctx.Tooltip and meta.Frame then
+ctx.Tooltip:Attach(meta.Frame, meta.Tooltip)
+end
+if meta.DependsOn ~= nil and meta.Frame and ctx.FlagChanged then
+local dep = meta.DependsOn
+local function evaluate()
+local show = true
+if type(dep) == "function" then
+local ok, res = pcall(dep, ctx.Flags or {})
+show = ok and res == true
+elseif type(dep) == "string" then
+show = (ctx.Flags and ctx.Flags[dep] == true)
+elseif type(dep) == "table" then
+local fName = dep.Flag or dep[1]
+local expected = dep.Value
+if expected == nil then
+expected = dep[2]
+end
+if expected == nil then
+expected = true
+end
+local actual = ctx.Flags and ctx.Flags[fName]
+if dep.Not then
+show = actual ~= expected
+else
+show = actual == expected
+end
+end
+meta.Frame.Visible = show
+end
+local conn = ctx.FlagChanged:Connect(function()
+evaluate()
+end)
+if ctx.Maid then
+ctx.Maid:Give(conn)
+end
+evaluate()
+end
+end
+function Helpers.EmitFlag(ctx, flag, value)
+if not flag or flag == "" then
+return
+end
+if ctx.Flags then
+ctx.Flags[flag] = value
+end
+if ctx.FlagChanged then
+ctx.FlagChanged:Fire(flag, value)
+end
+end
+return Helpers
+end
+__M["components/Basic"]=function(require)
+local Services = require("core/Services")
+local Animation = require("core/Animation")
+local Icons = require("core/Icons")
+local Helpers = require("components/Helpers")
+local Basic = {}
+local UIS = Services.UserInputService
+local function registerElement(ctx, meta)
+Helpers.RegisterElement(ctx, meta)
+end
+local function attachHover(frame, themeMgr, baseToken, hoverToken, stroke)
+local hovered = false
+frame.MouseEnter:Connect(function()
+hovered = true
+local t = themeMgr.Current
+if hoverToken then
+Animation.Tween(frame, { BackgroundColor3 = t[hoverToken] }, "Fast")
+end
+if stroke then
+Animation.Tween(stroke, { Transparency = t.BorderStrongTransparency }, "Fast")
+end
+end)
+frame.MouseLeave:Connect(function()
+hovered = false
+local t = themeMgr.Current
+if baseToken then
+Animation.Tween(frame, { BackgroundColor3 = t[baseToken] }, "Fast")
+end
+if stroke then
+Animation.Tween(stroke, { Transparency = t.BorderTransparency }, "Fast")
+end
+end)
+return function()
+return hovered
+end
+end
+function Basic.AddLabel(container, ctx, options)
+if type(options) == "string" then
+options = { Text = options }
+end
+options = options or {}
+local themeMgr = ctx.Theme
+local t = themeMgr.Current
+local row = Services.Create("Frame", {
+Name = "Label",
+BackgroundTransparency = 1,
+Size = UDim2.new(1, 0, 0, 0),
+AutomaticSize = Enum.AutomaticSize.Y,
+LayoutOrder = ctx.NextOrder(),
+Parent = container,
+}, {
+Services.Padding(2, 4, 2, 4),
+Services.ListLayout(8, Enum.FillDirection.Horizontal, Enum.HorizontalAlignment.Left, Enum.VerticalAlignment.Center),
+})
+if options.Icon then
+local iconHolder = Services.Create("Frame", {
+BackgroundTransparency = 1,
+Size = UDim2.fromOffset(16, 16),
+LayoutOrder = 1,
+Parent = row,
+})
+local ico = Icons.Render(iconHolder, options.Icon, options.Color or t.Accent, 13, 3)
+if ico and not options.Color then
+if ico:IsA("TextLabel") then
+themeMgr:Bind(ico, "TextColor3", "Accent")
+elseif ico:IsA("ImageLabel") then
+themeMgr:Bind(ico, "ImageColor3", "Accent")
+end
+end
+end
+local lbl = Services.Create("TextLabel", {
+BackgroundTransparency = 1,
+Size = UDim2.new(1, options.Icon and -24 or 0, 0, 0),
+AutomaticSize = Enum.AutomaticSize.Y,
+Font = options.Bold and Enum.Font.GothamSemibold or Enum.Font.Gotham,
+Text = tostring(options.Text or ""),
+TextSize = options.Size or 12,
+TextColor3 = options.Color or t.TextMuted,
+TextXAlignment = options.Align or Enum.TextXAlignment.Left,
+TextWrapped = true,
+RichText = true,
+LayoutOrder = 2,
+Parent = row,
+})
+if not options.Color then
+themeMgr:Bind(lbl, "TextColor3", options.Bold and "Text" or "TextMuted")
+end
+local api = {
+Instance = row,
+Set = function(_, newText, newColor)
+lbl.Text = tostring(newText or "")
+if newColor then
+lbl.TextColor3 = newColor
+end
+end,
+SetVisible = function(_, visible)
+row.Visible = visible ~= false
+end,
+}
+return api
+end
+function Basic.AddDivider(container, ctx, options)
+options = options or {}
+local themeMgr = ctx.Theme
+local t = themeMgr.Current
+local wrap = Services.Create("Frame", {
+Name = "Divider",
+BackgroundTransparency = 1,
+Size = UDim2.new(1, 0, 0, options.Text and 18 or 10),
+LayoutOrder = ctx.NextOrder(),
+Parent = container,
+})
+if options.Text and options.Text ~= "" then
+Services.ListLayout(8, Enum.FillDirection.Horizontal, Enum.HorizontalAlignment.Center, Enum.VerticalAlignment.Center).Parent = wrap
+local left = Services.Create("Frame", {
+BackgroundColor3 = t.Border,
+BackgroundTransparency = 0.88,
+BorderSizePixel = 0,
+Size = UDim2.new(0.28, 0, 0, 1),
+LayoutOrder = 1,
+Parent = wrap,
+})
+themeMgr:Bind(left, "BackgroundColor3", "Border")
+local txt = Services.Create("TextLabel", {
+BackgroundTransparency = 1,
+Size = UDim2.fromOffset(0, 16),
+AutomaticSize = Enum.AutomaticSize.X,
+Font = Enum.Font.GothamSemibold,
+Text = string.upper(tostring(options.Text)),
+TextSize = 10,
+TextColor3 = t.TextDim,
+LayoutOrder = 2,
+Parent = wrap,
+})
+themeMgr:Bind(txt, "TextColor3", "TextDim")
+local right = Services.Create("Frame", {
+BackgroundColor3 = t.Border,
+BackgroundTransparency = 0.88,
+BorderSizePixel = 0,
+Size = UDim2.new(0.28, 0, 0, 1),
+LayoutOrder = 3,
+Parent = wrap,
+})
+themeMgr:Bind(right, "BackgroundColor3", "Border")
+else
+local line = Services.Create("Frame", {
+AnchorPoint = Vector2.new(0.5, 0.5),
+Position = UDim2.fromScale(0.5, 0.5),
+BackgroundColor3 = t.Border,
+BackgroundTransparency = 0.90,
+BorderSizePixel = 0,
+Size = UDim2.new(1, 0, 0, 1),
+Parent = wrap,
+})
+themeMgr:Bind(line, "BackgroundColor3", "Border")
+end
+return {
+Instance = wrap,
+SetVisible = function(_, v)
+wrap.Visible = v ~= false
+end,
+}
+end
+function Basic.AddParagraph(container, ctx, options)
+options = options or {}
+local themeMgr = ctx.Theme
+local t = themeMgr.Current
+local card = Services.Create("Frame", {
+Name = "Paragraph",
+BackgroundColor3 = t.SurfaceElevated,
+BorderSizePixel = 0,
+Size = UDim2.new(1, 0, 0, 0),
+AutomaticSize = Enum.AutomaticSize.Y,
+LayoutOrder = ctx.NextOrder(),
+Parent = container,
+}, {
+Services.Corner(10),
+Services.Padding(11, 12, 11, 12),
+Services.ListLayout(5, Enum.FillDirection.Vertical),
+})
+themeMgr:Bind(card, "BackgroundColor3", "SurfaceElevated")
+local stroke = Services.Stroke(t.Border, 1, t.BorderTransparency)
+stroke.Parent = card
+themeMgr:Bind(stroke, "Color", "Border")
+local headerRow = Services.Create("Frame", {
+BackgroundTransparency = 1,
+Size = UDim2.new(1, 0, 0, 18),
+LayoutOrder = 1,
+Parent = card,
+})
+local title = Services.Create("TextLabel", {
+BackgroundTransparency = 1,
+Size = UDim2.new(1, options.CopyText and -56 or -6, 1, 0),
+Font = Enum.Font.GothamBold,
+Text = tostring(options.Title or "Info"),
+TextSize = 13,
+TextColor3 = t.Text,
+TextXAlignment = Enum.TextXAlignment.Left,
+TextTruncate = Enum.TextTruncate.AtEnd,
+Parent = headerRow,
+})
+themeMgr:Bind(title, "TextColor3", "Text")
+if options.Badge then
+local badge = Services.Create("TextLabel", {
+AnchorPoint = Vector2.new(1, 0.5),
+Position = UDim2.fromScale(1, 0.5),
+Size = UDim2.fromOffset(0, 18),
+AutomaticSize = Enum.AutomaticSize.X,
+BackgroundColor3 = t.Accent,
+BackgroundTransparency = 0.82,
+Font = Enum.Font.GothamBold,
+Text = tostring(options.Badge),
+TextSize = 10,
+TextColor3 = t.Accent,
+Parent = headerRow,
+}, {
+Services.Corner(5),
+Services.Padding(0, 6, 0, 6),
+})
+themeMgr:Bind(badge, "BackgroundColor3", "Accent")
+themeMgr:Bind(badge, "TextColor3", "Accent")
+elseif options.CopyText then
+local copyBtn = Services.Create("TextButton", {
+AnchorPoint = Vector2.new(1, 0.5),
+Position = UDim2.fromScale(1, 0.5),
+Size = UDim2.fromOffset(48, 20),
+BackgroundColor3 = t.SurfaceHover,
+Font = Enum.Font.GothamSemibold,
+Text = "Copy",
+TextSize = 10,
+TextColor3 = t.TextMuted,
+AutoButtonColor = false,
+Parent = headerRow,
+}, {
+Services.Corner(6),
+})
+themeMgr:Bind(copyBtn, "BackgroundColor3", "SurfaceHover")
+themeMgr:Bind(copyBtn, "TextColor3", "TextMuted")
+copyBtn.MouseButton1Click:Connect(function()
+local ok = Services.CopyToClipboard(options.CopyText)
+copyBtn.Text = ok and "Copied" or "Done"
+if ctx.Notify then
+ctx.Notify:Push({
+Title = "Copied",
+Content = tostring(options.Title or "Text") .. " copied to clipboard.",
+Type = "success",
+Duration = 2.4,
+})
+end
+task.delay(1.4, function()
+if copyBtn and copyBtn.Parent then
+copyBtn.Text = "Copy"
+end
+end)
+end)
+end
+local body = Services.Create("TextLabel", {
+BackgroundTransparency = 1,
+Size = UDim2.new(1, 0, 0, 0),
+AutomaticSize = Enum.AutomaticSize.Y,
+Font = Enum.Font.Gotham,
+Text = tostring(options.Content or options.Description or ""),
+TextSize = 12,
+TextColor3 = t.TextMuted,
+TextXAlignment = Enum.TextXAlignment.Left,
+TextWrapped = true,
+RichText = true,
+LayoutOrder = 2,
+Parent = card,
+})
+themeMgr:Bind(body, "TextColor3", "TextMuted")
+local api = {
+Instance = card,
+Set = function(_, newOpts)
+if type(newOpts) == "string" then
+body.Text = newOpts
+elseif type(newOpts) == "table" then
+if newOpts.Title ~= nil then
+title.Text = tostring(newOpts.Title)
+end
+if newOpts.Content ~= nil then
+body.Text = tostring(newOpts.Content)
+end
+end
+end,
+SetVisible = function(_, v)
+card.Visible = v ~= false
+end,
+}
+registerElement(ctx, {
+Name = options.Title or "Paragraph",
+Description = options.Content or "",
+Frame = card,
+Tooltip = options.Tooltip,
+DependsOn = options.DependsOn,
+API = api,
+})
+return api
+end
+function Basic.AddButton(container, ctx, options)
+options = options or {}
+local themeMgr = ctx.Theme
+local t = themeMgr.Current
+local style = string.lower(tostring(options.Style or "default"))
+local hasDesc = options.Description and options.Description ~= ""
+local holdDuration = tonumber(options.HoldDuration) or 0
+local locked = options.Locked == true
+local bgToken = "SurfaceElevated"
+local bgHoverToken = "SurfaceHover"
+local txtColor = t.Text
+if style == "primary" or style == "accent" then
+bgToken = "Accent"
+bgHoverToken = "AccentHover"
+txtColor = Color3.fromRGB(255, 255, 255)
+elseif style == "danger" or style == "error" then
+bgToken = "Danger"
+bgHoverToken = "Danger"
+txtColor = Color3.fromRGB(255, 255, 255)
+elseif style == "success" then
+bgToken = "Success"
+bgHoverToken = "Success"
+txtColor = Color3.fromRGB(255, 255, 255)
+end
+local btn = Services.Create("TextButton", {
+Name = "Button_" .. tostring(options.Name or "Btn"),
+BackgroundColor3 = t[bgToken],
+BackgroundTransparency = (style == "danger" or style == "success") and 0.14 or 0,
+BorderSizePixel = 0,
+Size = UDim2.new(1, 0, 0, hasDesc and 52 or 38),
+Text = "",
+AutoButtonColor = false,
+ClipsDescendants = true,
+LayoutOrder = ctx.NextOrder(),
+Parent = container,
+}, {
+Services.Corner(10),
+})
+themeMgr:Bind(btn, "BackgroundColor3", bgToken)
+local stroke = Services.Stroke(
+style == "default" and t.Border or Color3.fromRGB(255, 255, 255),
+1,
+style == "default" and t.BorderTransparency or 0.78
+)
+stroke.Parent = btn
+if style == "default" then
+themeMgr:Bind(stroke, "Color", "Border")
+end
+local holdFill = nil
+if holdDuration > 0 then
+holdFill = Services.Create("Frame", {
+Name = "HoldFill",
+BackgroundColor3 = style == "default" and t.Accent or Color3.fromRGB(255, 255, 255),
+BackgroundTransparency = 0.72,
+BorderSizePixel = 0,
+Size = UDim2.fromScale(0, 1),
+ZIndex = 2,
+Parent = btn,
+})
+end
+local content = Services.Create("Frame", {
+BackgroundTransparency = 1,
+Size = UDim2.fromScale(1, 1),
+ZIndex = 3,
+Parent = btn,
+}, {
+Services.Padding(0, 12, 0, 12),
+})
+local leftOffset = 0
+if options.Icon then
+local iconBox = Services.Create("Frame", {
+BackgroundTransparency = 1,
+AnchorPoint = Vector2.new(0, 0.5),
+Position = UDim2.new(0, 0, 0.5, 0),
+Size = UDim2.fromOffset(18, 18),
+ZIndex = 4,
+Parent = content,
+})
+local ico = Icons.Render(iconBox, options.Icon, style == "default" and t.Accent or txtColor, 14, 4)
+if ico and style == "default" then
+if ico:IsA("TextLabel") then
+themeMgr:Bind(ico, "TextColor3", "Accent")
+elseif ico:IsA("ImageLabel") then
+themeMgr:Bind(ico, "ImageColor3", "Accent")
+end
+end
+leftOffset = 26
+end
+local titleLabel = Services.Create("TextLabel", {
+BackgroundTransparency = 1,
+Position = UDim2.new(0, leftOffset, 0, hasDesc and 9 or 0),
+Size = UDim2.new(1, -leftOffset - 26, 0, hasDesc and 17 or 38),
+Font = Enum.Font.GothamSemibold,
+Text = tostring(options.Name or "Button"),
+TextSize = 13,
+TextColor3 = txtColor,
+TextXAlignment = Enum.TextXAlignment.Left,
+TextTruncate = Enum.TextTruncate.AtEnd,
+ZIndex = 4,
+Parent = content,
+})
+if style == "default" then
+themeMgr:Bind(titleLabel, "TextColor3", "Text")
+end
+local descLabel = nil
+if hasDesc then
+descLabel = Services.Create("TextLabel", {
+BackgroundTransparency = 1,
+Position = UDim2.new(0, leftOffset, 0, 27),
+Size = UDim2.new(1, -leftOffset - 26, 0, 15),
+Font = Enum.Font.Gotham,
+Text = tostring(options.Description),
+TextSize = 11,
+TextColor3 = style == "default" and t.TextDim or Color3.fromRGB(240, 240, 250),
+TextTransparency = style == "default" and 0 or 0.2,
+TextXAlignment = Enum.TextXAlignment.Left,
+TextTruncate = Enum.TextTruncate.AtEnd,
+ZIndex = 4,
+Parent = content,
+})
+if style == "default" then
+themeMgr:Bind(descLabel, "TextColor3", "TextDim")
+end
+end
+local rightBox = Services.Create("Frame", {
+BackgroundTransparency = 1,
+AnchorPoint = Vector2.new(1, 0.5),
+Position = UDim2.new(1, 0, 0.5, 0),
+Size = UDim2.fromOffset(16, 16),
+ZIndex = 4,
+Parent = content,
+})
+local _, chevArms = Icons.BuildChevron(rightBox, style == "default" and t.TextDim or Color3.fromRGB(255, 255, 255), 11, "right")
+if style == "default" then
+for _, arm in ipairs(chevArms) do
+themeMgr:Bind(arm, "BackgroundColor3", "TextDim")
+end
+end
+local btnScale = Services.Create("UIScale", { Scale = 1, Parent = btn })
+attachHover(btn, themeMgr, bgToken, bgHoverToken, style == "default" and stroke or nil)
+local holding = false
+local holdToken = 0
+local function fireCallback(inputPos)
+if locked then
+return
+end
+Animation.Ripple(btn, inputPos, style == "default" and themeMgr.Current.Accent or Color3.fromRGB(255, 255, 255), 0.78)
+Animation.Tween(btnScale, { Scale = 0.98 }, 0.07)
+task.delay(0.08, function()
+if btnScale and btnScale.Parent then
+Animation.Tween(btnScale, { Scale = 1 }, 0.18, Enum.EasingStyle.Back, Enum.EasingDirection.Out)
+end
+end)
+Services.SpawnCallback(options.Callback, ctx.OnError)
+end
+btn.InputBegan:Connect(function(input)
+if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+if locked then
+return
+end
+if holdDuration > 0 and holdFill then
+holding = true
+holdToken += 1
+local myToken = holdToken
+Animation.Tween(holdFill, { Size = UDim2.fromScale(1, 1) }, holdDuration, Enum.EasingStyle.Linear)
+task.delay(holdDuration, function()
+if holding and holdToken == myToken then
+holding = false
+holdFill.Size = UDim2.fromScale(0, 1)
+fireCallback(input.Position)
+end
+end)
+end
+end
+end)
+btn.InputEnded:Connect(function(input)
+if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+if holdDuration > 0 and holdFill and holding then
+holding = false
+holdToken += 1
+Animation.Tween(holdFill, { Size = UDim2.fromScale(0, 1) }, 0.18)
+end
+end
+end)
+btn.MouseButton1Click:Connect(function()
+if holdDuration <= 0 then
+fireCallback(nil)
+end
+end)
+local api = {
+Instance = btn,
+SetText = function(_, txt)
+titleLabel.Text = tostring(txt or "")
+end,
+SetDescription = function(_, txt)
+if descLabel then
+descLabel.Text = tostring(txt or "")
+end
+end,
+SetLocked = function(_, state)
+locked = state == true
+btn.BackgroundTransparency = locked and 0.55 or 0
+end,
+SetVisible = function(_, v)
+btn.Visible = v ~= false
+end,
+Trigger = function()
+fireCallback(nil)
+end,
+}
+registerElement(ctx, {
+Name = options.Name or "Button",
+Description = options.Description or "",
+Frame = btn,
+Flag = options.Flag,
+Tooltip = options.Tooltip,
+DependsOn = options.DependsOn,
+API = api,
+})
+return api
+end
+function Basic.AddToggle(container, ctx, options)
+options = options or {}
+local themeMgr = ctx.Theme
+local t = themeMgr.Current
+local value = options.Default == true
+local locked = options.Locked == true
+local hasDesc = options.Description and options.Description ~= ""
+local card = Services.Create("TextButton", {
+Name = "Toggle_" .. tostring(options.Name or "Toggle"),
+BackgroundColor3 = t.SurfaceElevated,
+BorderSizePixel = 0,
+Size = UDim2.new(1, 0, 0, hasDesc and 54 or 40),
+Text = "",
+AutoButtonColor = false,
+ClipsDescendants = true,
+LayoutOrder = ctx.NextOrder(),
+Parent = container,
+}, {
+Services.Corner(10),
+})
+themeMgr:Bind(card, "BackgroundColor3", "SurfaceElevated")
+local stroke = Services.Stroke(t.Border, 1, t.BorderTransparency)
+stroke.Parent = card
+themeMgr:Bind(stroke, "Color", "Border")
+local content = Services.Create("Frame", {
+BackgroundTransparency = 1,
+Size = UDim2.fromScale(1, 1),
+ZIndex = 3,
+Parent = card,
+}, {
+Services.Padding(0, 12, 0, 12),
+})
+local titleLabel = Services.Create("TextLabel", {
+BackgroundTransparency = 1,
+Position = UDim2.new(0, 0, 0, hasDesc and 9 or 0),
+Size = UDim2.new(1, -56, 0, hasDesc and 17 or 40),
+Font = Enum.Font.GothamSemibold,
+Text = tostring(options.Name or "Toggle"),
+TextSize = 13,
+TextColor3 = t.Text,
+TextXAlignment = Enum.TextXAlignment.Left,
+TextTruncate = Enum.TextTruncate.AtEnd,
+ZIndex = 4,
+Parent = content,
+})
+themeMgr:Bind(titleLabel, "TextColor3", "Text")
+if hasDesc then
+local descLabel = Services.Create("TextLabel", {
+BackgroundTransparency = 1,
+Position = UDim2.new(0, 0, 0, 28),
+Size = UDim2.new(1, -56, 0, 15),
+Font = Enum.Font.Gotham,
+Text = tostring(options.Description),
+TextSize = 11,
+TextColor3 = t.TextDim,
+TextXAlignment = Enum.TextXAlignment.Left,
+TextTruncate = Enum.TextTruncate.AtEnd,
+ZIndex = 4,
+Parent = content,
+})
+themeMgr:Bind(descLabel, "TextColor3", "TextDim")
+end
+local glow = Services.Create("Frame", {
+AnchorPoint = Vector2.new(1, 0.5),
+Position = UDim2.new(1, 3, 0.5, 0),
+Size = UDim2.fromOffset(48, 28),
+BackgroundColor3 = t.Accent,
+BackgroundTransparency = value and 0.80 or 1,
+BorderSizePixel = 0,
+ZIndex = 3,
+Parent = content,
+}, {
+Services.Corner(99),
+})
+local track = Services.Create("Frame", {
+AnchorPoint = Vector2.new(1, 0.5),
+Position = UDim2.new(1, 0, 0.5, 0),
+Size = UDim2.fromOffset(42, 22),
+BackgroundColor3 = value and t.Accent or t.Input,
+BorderSizePixel = 0,
+ZIndex = 4,
+Parent = content,
+}, {
+Services.Corner(99),
+})
+local trackStroke = Services.Stroke(value and t.Accent or t.Border, 1, value and 0.45 or 0.85)
+trackStroke.Parent = track
+local knob = Services.Create("Frame", {
+AnchorPoint = Vector2.new(0, 0.5),
+Position = UDim2.new(0, value and 22 or 3, 0.5, 0),
+Size = UDim2.fromOffset(16, 16),
+BackgroundColor3 = value and Color3.fromRGB(255, 255, 255) or t.TextMuted,
+BorderSizePixel = 0,
+ZIndex = 5,
+Parent = track,
+}, {
+Services.Corner(99),
+})
+local knobSpring = Animation.Spring.new(value and 22 or 3, 380, 26, function(x)
+knob.Position = UDim2.new(0, math.floor(x + 0.5), 0.5, 0)
+end)
+ctx.Maid:Give(knobSpring)
+local function renderState(animated)
+local cur = themeMgr.Current
+local targetX = value and 22 or 3
+local targetTrack = value and cur.Accent or cur.Input
+local targetKnob = value and Color3.fromRGB(255, 255, 255) or cur.TextMuted
+local targetStroke = value and cur.Accent or cur.Border
+local targetStrokeTrans = value and 0.4 or 0.85
+local targetGlowTrans = value and 0.80 or 1
+glow.BackgroundColor3 = cur.Accent
+if animated then
+knobSpring:SetTarget(targetX)
+Animation.Tween(track, { BackgroundColor3 = targetTrack }, 0.22)
+Animation.Tween(knob, { BackgroundColor3 = targetKnob }, 0.20)
+Animation.Tween(trackStroke, { Color = targetStroke, Transparency = targetStrokeTrans }, 0.20)
+Animation.Tween(glow, { BackgroundTransparency = targetGlowTrans }, 0.24)
+Animation.Tween(knob, { Size = UDim2.fromOffset(20, 14) }, 0.08)
+task.delay(0.09, function()
+if knob and knob.Parent then
+Animation.Tween(knob, { Size = UDim2.fromOffset(16, 16) }, 0.16, Enum.EasingStyle.Back, Enum.EasingDirection.Out)
+end
+end)
+else
+knobSpring:Snap(targetX)
+track.BackgroundColor3 = targetTrack
+knob.BackgroundColor3 = targetKnob
+trackStroke.Color = targetStroke
+trackStroke.Transparency = targetStrokeTrans
+glow.BackgroundTransparency = targetGlowTrans
+end
+end
+themeMgr:Listen(function()
+renderState(false)
+end)
+attachHover(card, themeMgr, "SurfaceElevated", "SurfaceHover", stroke)
+local attachStrip = Services.Create("Frame", {
+Name = "InlineAttachments",
+BackgroundTransparency = 1,
+AnchorPoint = Vector2.new(1, 0.5),
+Position = UDim2.new(1, -50, 0.5, 0),
+Size = UDim2.fromOffset(0, 24),
+AutomaticSize = Enum.AutomaticSize.X,
+ZIndex = 6,
+Parent = content,
+}, {
+Services.ListLayout(6, Enum.FillDirection.Horizontal, Enum.HorizontalAlignment.Right, Enum.VerticalAlignment.Center),
+})
+local attachCount = 0
+local function updateTitleWidth()
+titleLabel.Size = UDim2.new(1, -(56 + attachCount * 46), 0, hasDesc and 17 or 40)
+end
+local function setValue(newVal, silent, animated)
+local b = newVal == true
+value = b
+renderState(animated ~= false)
+Helpers.EmitFlag(ctx, options.Flag, value)
+if not silent then
+Services.SpawnCallback(options.Callback, ctx.OnError, value)
+end
+end
+card.MouseButton1Click:Connect(function()
+if locked then
+return
+end
+Animation.Ripple(card, nil, themeMgr.Current.Accent, 0.84)
+setValue(not value, false, true)
+end)
+local api = {
+Instance = card,
+Value = value,
+Get = function()
+return value
+end,
+Set = function(_, newVal, silent)
+setValue(newVal, silent, true)
+end,
+Toggle = function(_, silent)
+setValue(not value, silent, true)
+end,
+SetLocked = function(_, state)
+locked = state == true
+card.BackgroundTransparency = locked and 0.5 or 0
+end,
+SetVisible = function(_, v)
+card.Visible = v ~= false
+end,
+}
+function api:AddKeybind(kbOpts)
+kbOpts = kbOpts or {}
+attachCount += 1
+updateTitleWidth()
+local bound = kbOpts.Default or Enum.KeyCode.None
+local mode = kbOpts.Mode or "Toggle"
+local listening = false
+local hudId = tostring(kbOpts.Flag or (options.Name or "Toggle")) .. "_inline_kb"
+local function keyLabelText(k)
+if typeof(k) == "EnumItem" then
+if k == Enum.KeyCode.None then return "None" end
+return k.Name:gsub("RightControl", "RCtrl"):gsub("LeftControl", "LCtrl"):gsub("RightShift", "RShift"):gsub("LeftShift", "LShift"):gsub("MouseButton", "MB")
+end
+return tostring(k or "None")
+end
+local pill = Services.Create("TextButton", {
+BackgroundColor3 = themeMgr.Current.Input,
+Size = UDim2.fromOffset(0, 20),
+AutomaticSize = Enum.AutomaticSize.X,
+Font = Enum.Font.GothamBold,
+Text = keyLabelText(bound),
+TextSize = 10,
+TextColor3 = themeMgr.Current.TextMuted,
+AutoButtonColor = false,
+LayoutOrder = attachCount,
+ZIndex = 7,
+Parent = attachStrip,
+}, {
+Services.Corner(5),
+Services.Padding(0, 6, 0, 6),
+})
+themeMgr:Bind(pill, "BackgroundColor3", "Input")
+local pStroke = Services.Stroke(themeMgr.Current.Border, 1, 0.86)
+pStroke.Parent = pill
+if ctx.KeybindHUD then
+ctx.KeybindHUD:Register(hudId, options.Name or "Toggle", bound, mode, value)
+end
+local function setKey(newKey, silent)
+bound = newKey or Enum.KeyCode.None
+pill.Text = keyLabelText(bound)
+Helpers.EmitFlag(ctx, kbOpts.Flag, bound)
+if ctx.KeybindHUD then
+ctx.KeybindHUD:Update(hudId, bound, value)
+end
+if not silent then
+Services.SpawnCallback(kbOpts.ChangedCallback, ctx.OnError, bound)
+end
+end
+pill.MouseButton1Click:Connect(function()
+if listening then return end
+listening = true
+pill.Text = "..."
+Animation.Tween(pStroke, { Color = themeMgr.Current.Accent, Transparency = 0.1 }, "Fast")
+end)
+ctx.Maid:Connect(UIS.InputBegan, function(input, gameProcessed)
+if listening then
+if input.KeyCode == Enum.KeyCode.Escape then
+listening = false
+pill.Text = keyLabelText(bound)
+elseif input.KeyCode == Enum.KeyCode.Backspace then
+listening = false
+setKey(Enum.KeyCode.None, false)
+elseif input.UserInputType == Enum.UserInputType.Keyboard and input.KeyCode ~= Enum.KeyCode.Unknown then
+listening = false
+setKey(input.KeyCode, false)
+elseif input.UserInputType == Enum.UserInputType.MouseButton2 or input.UserInputType == Enum.UserInputType.MouseButton3 then
+listening = false
+setKey(input.UserInputType, false)
+end
+if not listening then
+Animation.Tween(pStroke, { Color = themeMgr.Current.Border, Transparency = 0.86 }, "Fast")
+end
+return
+end
+if gameProcessed or bound == Enum.KeyCode.None then return end
+if input.KeyCode == bound or input.UserInputType == bound then
+if mode == "Hold" then
+setValue(true, false, true)
+else
+setValue(not value, false, true)
+end
+if ctx.KeybindHUD then
+ctx.KeybindHUD:Update(hudId, bound, value)
+end
+end
+end)
+ctx.Maid:Connect(UIS.InputEnded, function(input)
+if mode == "Hold" and bound ~= Enum.KeyCode.None and (input.KeyCode == bound or input.UserInputType == bound) then
+setValue(false, false, true)
+if ctx.KeybindHUD then
+ctx.KeybindHUD:Update(hudId, bound, false)
+end
+end
+end)
+if kbOpts.Flag and ctx.Config then
+ctx.Config:Register(kbOpts.Flag, {
+Type = "Keybind",
+Get = function() return bound end,
+Set = function(k, s) setKey(k, s) end,
+})
+end
+return {
+Get = function() return bound end,
+Set = function(_, k, s) setKey(k, s) end,
+}
+end
+function api:AddColorPicker(cpOpts)
+cpOpts = cpOpts or {}
+attachCount += 1
+updateTitleWidth()
+local presets = cpOpts.Presets or {
+Color3.fromRGB(139, 92, 246),
+Color3.fromRGB(56, 189, 248),
+Color3.fromRGB(52, 211, 153),
+Color3.fromRGB(251, 191, 36),
+Color3.fromRGB(244, 63, 94),
+Color3.fromRGB(255, 255, 255),
+}
+local col = typeof(cpOpts.Default) == "Color3" and cpOpts.Default or presets[1]
+local presetIdx = 1
+local swatch = Services.Create("TextButton", {
+BackgroundColor3 = col,
+Size = UDim2.fromOffset(20, 20),
+Text = "",
+AutoButtonColor = false,
+LayoutOrder = attachCount,
+ZIndex = 7,
+Parent = attachStrip,
+}, {
+Services.Corner(6),
+})
+Services.Stroke(Color3.fromRGB(255, 255, 255), 1, 0.55).Parent = swatch
+local function setColor(newCol, silent)
+if typeof(newCol) ~= "Color3" then return end
+col = newCol
+swatch.BackgroundColor3 = col
+Helpers.EmitFlag(ctx, cpOpts.Flag, col)
+if not silent then
+Services.SpawnCallback(cpOpts.Callback, ctx.OnError, col)
+end
+end
+swatch.MouseButton1Click:Connect(function()
+presetIdx = (presetIdx % #presets) + 1
+setColor(presets[presetIdx], false)
+end)
+if cpOpts.Flag and ctx.Config then
+ctx.Config:Register(cpOpts.Flag, {
+Type = "ColorPicker",
+Get = function() return col end,
+Set = function(c, s) setColor(c, s) end,
+})
+end
+return {
+Get = function() return col end,
+Set = function(_, c, s) setColor(c, s) end,
+}
+end
+if options.Flag and ctx.Config then
+ctx.Config:Register(options.Flag, {
+Type = "Toggle",
+Get = function() return value end,
+Set = function(v, silent) setValue(v, silent, false) end,
+})
+end
+registerElement(ctx, {
+Name = options.Name or "Toggle",
+Description = options.Description or "",
+Frame = card,
+Flag = options.Flag,
+Value = value,
+Tooltip = options.Tooltip,
+DependsOn = options.DependsOn,
+API = api,
+})
+if value and options.FireDefault then
+Services.SpawnCallback(options.Callback, ctx.OnError, value)
+end
+return api
+end
+return Basic
+end
+__M["components/Interactive"]=function(require)
+local Services = require("core/Services")
+local Animation = require("core/Animation")
+local Icons = require("core/Icons")
+local Helpers = require("components/Helpers")
+local Interactive = {}
+local UIS = Services.UserInputService
+local function registerElement(ctx, meta)
+Helpers.RegisterElement(ctx, meta)
+end
+local function isPointerDown(input)
+return input.UserInputType == Enum.UserInputType.MouseButton1
+or input.UserInputType == Enum.UserInputType.Touch
+end
+local function isPointerMove(input)
+return input.UserInputType == Enum.UserInputType.MouseMovement
+or input.UserInputType == Enum.UserInputType.Touch
+end
+function Interactive.AddSlider(container, ctx, options)
+options = options or {}
+local themeMgr = ctx.Theme
+local t = themeMgr.Current
+local minVal = tonumber(options.Min) or 0
+local maxVal = tonumber(options.Max) or 100
+if maxVal <= minVal then
+maxVal = minVal + 1
+end
+local increment = tonumber(options.Increment or options.Step) or 1
+local suffix = tostring(options.Suffix or "")
+local decimals = 0
+do
+local incStr = tostring(increment)
+local dot = incStr:find("%.")
+if dot then
+decimals = #incStr - dot
+end
+end
+local function snap(v)
+v = Services.Clamp(v, minVal, maxVal)
+local stepped = math.floor((v - minVal) / increment + 0.5) * increment + minVal
+return Services.Clamp(Services.Round(stepped, decimals), minVal, maxVal)
+end
+local value = snap(tonumber(options.Default) or minVal)
+local card = Services.Create("Frame", {
+Name = "Slider_" .. tostring(options.Name or "Slider"),
+BackgroundColor3 = t.SurfaceElevated,
+BorderSizePixel = 0,
+Size = UDim2.new(1, 0, 0, 58),
+LayoutOrder = ctx.NextOrder(),
+Parent = container,
+}, {
+Services.Corner(10),
+Services.Padding(10, 12, 10, 12),
+})
+themeMgr:Bind(card, "BackgroundColor3", "SurfaceElevated")
+local stroke = Services.Stroke(t.Border, 1, t.BorderTransparency)
+stroke.Parent = card
+themeMgr:Bind(stroke, "Color", "Border")
+local topRow = Services.Create("Frame", {
+BackgroundTransparency = 1,
+Size = UDim2.new(1, 0, 0, 18),
+Parent = card,
+})
+local titleLabel = Services.Create("TextLabel", {
+BackgroundTransparency = 1,
+Size = UDim2.new(1, -86, 1, 0),
+Font = Enum.Font.GothamSemibold,
+Text = tostring(options.Name or "Slider"),
+TextSize = 13,
+TextColor3 = t.Text,
+TextXAlignment = Enum.TextXAlignment.Left,
+TextTruncate = Enum.TextTruncate.AtEnd,
+Parent = topRow,
+})
+themeMgr:Bind(titleLabel, "TextColor3", "Text")
+local valBox = Services.Create("TextBox", {
+AnchorPoint = Vector2.new(1, 0.5),
+Position = UDim2.new(1, 0, 0.5, 0),
+Size = UDim2.fromOffset(72, 22),
+BackgroundColor3 = t.Input,
+Font = Enum.Font.GothamBold,
+Text = tostring(value) .. suffix,
+TextSize = 11,
+TextColor3 = t.Accent,
+ClearTextOnFocus = false,
+Parent = topRow,
+}, {
+Services.Corner(6),
+})
+themeMgr:Bind(valBox, "BackgroundColor3", "Input")
+themeMgr:Bind(valBox, "TextColor3", "Accent")
+local valStroke = Services.Stroke(t.Border, 1, 0.88)
+valStroke.Parent = valBox
+local hitArea = Services.Create("TextButton", {
+BackgroundTransparency = 1,
+AnchorPoint = Vector2.new(0, 1),
+Position = UDim2.new(0, 0, 1, 2),
+Size = UDim2.new(1, 0, 0, 20),
+Text = "",
+AutoButtonColor = false,
+Parent = card,
+})
+local track = Services.Create("Frame", {
+AnchorPoint = Vector2.new(0, 0.5),
+Position = UDim2.fromScale(0, 0.5),
+Size = UDim2.new(1, 0, 0, 6),
+BackgroundColor3 = t.Input,
+BorderSizePixel = 0,
+Parent = hitArea,
+}, {
+Services.Corner(99),
+})
+themeMgr:Bind(track, "BackgroundColor3", "Input")
+local initialPct = (value - minVal) / (maxVal - minVal)
+local fill = Services.Create("Frame", {
+Size = UDim2.fromScale(initialPct, 1),
+BackgroundColor3 = t.Accent,
+BorderSizePixel = 0,
+Parent = track,
+}, {
+Services.Corner(99),
+})
+local fillGrad = Services.Create("UIGradient", {
+Color = ColorSequence.new({
+ColorSequenceKeypoint.new(0, t.Accent),
+ColorSequenceKeypoint.new(1, t.AccentSecondary),
+}),
+Parent = fill,
+})
+themeMgr:Listen(function(cur)
+fill.BackgroundColor3 = cur.Accent
+fillGrad.Color = ColorSequence.new({
+ColorSequenceKeypoint.new(0, cur.Accent),
+ColorSequenceKeypoint.new(1, cur.AccentSecondary),
+})
+end)
+local thumb = Services.Create("Frame", {
+AnchorPoint = Vector2.new(0.5, 0.5),
+Position = UDim2.fromScale(initialPct, 0.5),
+Size = UDim2.fromOffset(14, 14),
+BackgroundColor3 = Color3.fromRGB(255, 255, 255),
+BorderSizePixel = 0,
+ZIndex = 3,
+Parent = track,
+}, {
+Services.Corner(99),
+})
+local thumbStroke = Services.Stroke(t.Accent, 2, 0.15)
+thumbStroke.Parent = thumb
+themeMgr:Bind(thumbStroke, "Color", "Accent")
+local tooltip = Services.Create("TextLabel", {
+AnchorPoint = Vector2.new(0.5, 1),
+Position = UDim2.new(initialPct, 0, 0, -10),
+Size = UDim2.fromOffset(0, 20),
+AutomaticSize = Enum.AutomaticSize.X,
+BackgroundColor3 = t.Accent,
+BackgroundTransparency = 1,
+TextTransparency = 1,
+Font = Enum.Font.GothamBold,
+Text = tostring(value) .. suffix,
+TextSize = 10,
+TextColor3 = Color3.fromRGB(255, 255, 255),
+ZIndex = 20,
+Parent = track,
+}, {
+Services.Corner(6),
+Services.Padding(0, 7, 0, 7),
+})
+themeMgr:Bind(tooltip, "BackgroundColor3", "Accent")
+local pctSpring = Animation.Spring.new(initialPct, 420, 32, function(p)
+p = Services.Clamp(p, 0, 1)
+fill.Size = UDim2.fromScale(p, 1)
+thumb.Position = UDim2.fromScale(p, 0.5)
+tooltip.Position = UDim2.new(p, 0, 0, -10)
+end)
+ctx.Maid:Give(pctSpring)
+local function setValue(raw, silent, animated)
+local nv = snap(raw)
+local changed = nv ~= value
+value = nv
+local pct = (value - minVal) / (maxVal - minVal)
+valBox.Text = tostring(value) .. suffix
+tooltip.Text = tostring(value) .. suffix
+if animated ~= false then
+pctSpring:SetTarget(pct)
+else
+pctSpring:Snap(pct)
+end
+Helpers.EmitFlag(ctx, options.Flag, value)
+if not silent and changed then
+Services.SpawnCallback(options.Callback, ctx.OnError, value)
+end
+end
+local dragging = false
+local function updateFromX(posX)
+local absX = track.AbsolutePosition.X
+local absW = math.max(1, track.AbsoluteSize.X)
+local pct = Services.Clamp((posX - absX) / absW, 0, 1)
+setValue(minVal + pct * (maxVal - minVal), false, true)
+end
+hitArea.InputBegan:Connect(function(input)
+if isPointerDown(input) then
+dragging = true
+Animation.Tween(thumb, { Size = UDim2.fromOffset(17, 17) }, "Fast")
+Animation.Tween(tooltip, { BackgroundTransparency = 0.05, TextTransparency = 0 }, "Fast")
+Animation.Tween(stroke, { Transparency = themeMgr.Current.BorderStrongTransparency }, "Fast")
+updateFromX(input.Position.X)
+end
+end)
+ctx.Maid:Connect(UIS.InputChanged, function(input)
+if dragging and isPointerMove(input) then
+updateFromX(input.Position.X)
+end
+end)
+ctx.Maid:Connect(UIS.InputEnded, function(input)
+if dragging and isPointerDown(input) then
+dragging = false
+Animation.Tween(thumb, { Size = UDim2.fromOffset(14, 14) }, "Fast")
+Animation.Tween(tooltip, { BackgroundTransparency = 1, TextTransparency = 1 }, 0.22)
+Animation.Tween(stroke, { Transparency = themeMgr.Current.BorderTransparency }, "Fast")
+end
+end)
+valBox.Focused:Connect(function()
+Animation.Tween(valStroke, { Color = themeMgr.Current.Accent, Transparency = 0.2 }, "Fast")
+valBox.Text = tostring(value)
+end)
+valBox.FocusLost:Connect(function()
+Animation.Tween(valStroke, { Color = themeMgr.Current.Border, Transparency = 0.88 }, "Fast")
+local parsed = tonumber((valBox.Text:gsub("[^%d%.%-]", "")))
+if parsed then
+setValue(parsed, false, true)
+else
+valBox.Text = tostring(value) .. suffix
+end
+end)
+local api = {
+Instance = card,
+Get = function() return value end,
+Set = function(_, v, silent) setValue(tonumber(v) or minVal, silent, true) end,
+SetMinMax = function(_, nMin, nMax)
+minVal = tonumber(nMin) or minVal
+maxVal = tonumber(nMax) or maxVal
+setValue(value, true, true)
+end,
+SetVisible = function(_, v) card.Visible = v ~= false end,
+}
+if options.Flag and ctx.Config then
+ctx.Config:Register(options.Flag, {
+Type = "Slider",
+Get = function() return value end,
+Set = function(v, silent) setValue(tonumber(v) or minVal, silent, false) end,
+})
+end
+registerElement(ctx, {
+Name = options.Name or "Slider",
+Description = options.Description or (tostring(minVal) .. " - " .. tostring(maxVal)),
+Frame = card,
+Flag = options.Flag,
+Value = value,
+Tooltip = options.Tooltip,
+DependsOn = options.DependsOn,
+API = api,
+})
+return api
+end
+function Interactive.AddDropdown(container, ctx, options)
+options = options or {}
+local themeMgr = ctx.Theme
+local t = themeMgr.Current
+local items = table.clone(options.Options or options.Items or {})
+local multi = options.Multi == true
+local searchable = options.Searchable ~= false and #items > 5
+local expanded = false
+local selected = {}
+if multi then
+if type(options.Default) == "table" then
+for _, v in ipairs(options.Default) do
+selected[tostring(v)] = true
+end
+end
+else
+if options.Default ~= nil then
+selected = tostring(options.Default)
+elseif #items > 0 and not options.AllowEmpty then
+selected = tostring(items[1])
+else
+selected = ""
+end
+end
+local function formatDisplay()
+if multi then
+local list = {}
+for _, item in ipairs(items) do
+if selected[tostring(item)] then
+table.insert(list, tostring(item))
+end
+end
+if #list == 0 then
+return options.Placeholder or "None selected"
+elseif #list <= 2 then
+return table.concat(list, ", ")
+else
+return list[1] .. ", " .. list[2] .. " +" .. tostring(#list - 2)
+end
+else
+return selected ~= "" and selected or (options.Placeholder or "Select...")
+end
+end
+local card = Services.Create("Frame", {
+Name = "Dropdown_" .. tostring(options.Name or "Dropdown"),
+BackgroundColor3 = t.SurfaceElevated,
+BorderSizePixel = 0,
+Size = UDim2.new(1, 0, 0, 44),
+ClipsDescendants = true,
+LayoutOrder = ctx.NextOrder(),
+Parent = container,
+}, {
+Services.Corner(10),
+})
+themeMgr:Bind(card, "BackgroundColor3", "SurfaceElevated")
+local stroke = Services.Stroke(t.Border, 1, t.BorderTransparency)
+stroke.Parent = card
+themeMgr:Bind(stroke, "Color", "Border")
+local headerBtn = Services.Create("TextButton", {
+BackgroundTransparency = 1,
+Size = UDim2.new(1, 0, 0, 44),
+Text = "",
+AutoButtonColor = false,
+Parent = card,
+})
+local titleLabel = Services.Create("TextLabel", {
+BackgroundTransparency = 1,
+Position = UDim2.fromOffset(12, 0),
+Size = UDim2.new(0.48, -12, 1, 0),
+Font = Enum.Font.GothamSemibold,
+Text = tostring(options.Name or "Dropdown"),
+TextSize = 13,
+TextColor3 = t.Text,
+TextXAlignment = Enum.TextXAlignment.Left,
+TextTruncate = Enum.TextTruncate.AtEnd,
+Parent = headerBtn,
+})
+themeMgr:Bind(titleLabel, "TextColor3", "Text")
+local valueLabel = Services.Create("TextLabel", {
+BackgroundTransparency = 1,
+AnchorPoint = Vector2.new(1, 0.5),
+Position = UDim2.new(1, -34, 0.5, 0),
+Size = UDim2.new(0.50, -34, 0, 22),
+Font = Enum.Font.GothamMedium,
+Text = formatDisplay(),
+TextSize = 12,
+TextColor3 = t.TextMuted,
+TextXAlignment = Enum.TextXAlignment.Right,
+TextTruncate = Enum.TextTruncate.AtEnd,
+Parent = headerBtn,
+})
+themeMgr:Bind(valueLabel, "TextColor3", "TextMuted")
+local chevBox = Services.Create("Frame", {
+BackgroundTransparency = 1,
+AnchorPoint = Vector2.new(1, 0.5),
+Position = UDim2.new(1, -12, 0.5, 0),
+Size = UDim2.fromOffset(14, 14),
+Parent = headerBtn,
+})
+local chevHolder, chevArms = Icons.BuildChevron(chevBox, t.TextDim, 11, "down")
+for _, arm in ipairs(chevArms) do
+themeMgr:Bind(arm, "BackgroundColor3", "TextDim")
+end
+local body = Services.Create("Frame", {
+BackgroundTransparency = 1,
+Position = UDim2.fromOffset(0, 44),
+Size = UDim2.new(1, 0, 1, -44),
+Parent = card,
+}, {
+Services.Padding(0, 8, 8, 8),
+})
+local searchQuery = ""
+local searchBox = nil
+local listTop = 0
+if searchable then
+local sWrap = Services.Create("Frame", {
+BackgroundColor3 = t.Input,
+Size = UDim2.new(1, 0, 0, 28),
+Position = UDim2.fromOffset(0, 0),
+Parent = body,
+}, {
+Services.Corner(7),
+Services.Padding(0, 8, 0, 8),
+})
+themeMgr:Bind(sWrap, "BackgroundColor3", "Input")
+Services.Stroke(t.Border, 1, 0.90).Parent = sWrap
+searchBox = Services.Create("TextBox", {
+BackgroundTransparency = 1,
+Size = UDim2.fromScale(1, 1),
+Font = Enum.Font.Gotham,
+PlaceholderText = "Search options...",
+PlaceholderColor3 = t.TextDim,
+Text = "",
+TextSize = 11,
+TextColor3 = t.Text,
+TextXAlignment = Enum.TextXAlignment.Left,
+ClearTextOnFocus = false,
+Parent = sWrap,
+})
+themeMgr:Bind(searchBox, "TextColor3", "Text")
+listTop = 34
+end
+local scroll = Services.Create("ScrollingFrame", {
+BackgroundTransparency = 1,
+Position = UDim2.fromOffset(0, listTop),
+Size = UDim2.new(1, 0, 1, -listTop),
+ScrollBarThickness = 2,
+ScrollBarImageColor3 = t.Accent,
+BorderSizePixel = 0,
+CanvasSize = UDim2.fromOffset(0, 0),
+AutomaticCanvasSize = Enum.AutomaticSize.Y,
+Parent = body,
+}, {
+Services.ListLayout(4, Enum.FillDirection.Vertical),
+})
+themeMgr:Bind(scroll, "ScrollBarImageColor3", "Accent")
+local heightSpring = Animation.Spring.new(44, 340, 30, function(h)
+card.Size = UDim2.new(1, 0, 0, math.floor(h + 0.5))
+end)
+ctx.Maid:Give(heightSpring)
+local function computeExpandedHeight(visibleCount)
+local rowH = 30
+local gap = 4
+local listH = math.min(math.max(1, visibleCount) * (rowH + gap), 166)
+return 44 + listTop + listH + 8
+end
+local optionButtons = {}
+local function getVisibleCount()
+local c = 0
+for _, entry in ipairs(optionButtons) do
+if entry.btn.Visible then
+c += 1
+end
+end
+return c
+end
+local function updateSelectionVisuals()
+local cur = themeMgr.Current
+for _, entry in ipairs(optionButtons) do
+local isSel = multi and (selected[entry.label] == true) or (selected == entry.label)
+entry.check.Visible = isSel
+Animation.Tween(entry.btn, {
+BackgroundColor3 = isSel and cur.Accent or cur.Input,
+BackgroundTransparency = isSel and 0.80 or 0.25,
+}, "Fast")
+entry.txt.TextColor3 = isSel and cur.Text or cur.TextMuted
+end
+valueLabel.Text = formatDisplay()
+end
+local function emitSelection(silent)
+Helpers.EmitFlag(ctx, options.Flag, multi and table.clone(selected) or selected)
+if not silent then
+if multi then
+local arr = {}
+for _, item in ipairs(items) do
+if selected[tostring(item)] then
+table.insert(arr, item)
+end
+end
+Services.SpawnCallback(options.Callback, ctx.OnError, arr, selected)
+else
+Services.SpawnCallback(options.Callback, ctx.OnError, selected)
+end
+end
+end
+local function rebuildOptions()
+for _, child in ipairs(scroll:GetChildren()) do
+if child:IsA("TextButton") then
+child:Destroy()
+end
+end
+table.clear(optionButtons)
+local cur = themeMgr.Current
+for idx, rawItem in ipairs(items) do
+local label = tostring(rawItem)
+local isSel = multi and (selected[label] == true) or (selected == label)
+local optBtn = Services.Create("TextButton", {
+Name = "Opt_" .. idx,
+BackgroundColor3 = isSel and cur.Accent or cur.Input,
+BackgroundTransparency = isSel and 0.80 or 0.25,
+BorderSizePixel = 0,
+Size = UDim2.new(1, -2, 0, 30),
+Text = "",
+AutoButtonColor = false,
+LayoutOrder = idx,
+Parent = scroll,
+}, {
+Services.Corner(7),
+})
+local optTxt = Services.Create("TextLabel", {
+BackgroundTransparency = 1,
+Position = UDim2.fromOffset(10, 0),
+Size = UDim2.new(1, -34, 1, 0),
+Font = Enum.Font.GothamMedium,
+Text = label,
+TextSize = 12,
+TextColor3 = isSel and cur.Text or cur.TextMuted,
+TextXAlignment = Enum.TextXAlignment.Left,
+TextTruncate = Enum.TextTruncate.AtEnd,
+Parent = optBtn,
+})
+local checkBox = Services.Create("Frame", {
+AnchorPoint = Vector2.new(1, 0.5),
+Position = UDim2.new(1, -9, 0.5, 0),
+Size = UDim2.fromOffset(14, 14),
+BackgroundTransparency = 1,
+Visible = isSel,
+Parent = optBtn,
+})
+Icons.BuildCheck(checkBox, cur.Accent, 11)
+optBtn.MouseButton1Click:Connect(function()
+if multi then
+selected[label] = not selected[label] or nil
+updateSelectionVisuals()
+emitSelection(false)
+else
+selected = label
+updateSelectionVisuals()
+emitSelection(false)
+expanded = false
+heightSpring:SetTarget(44)
+Animation.Tween(chevHolder, { Rotation = 0 }, "Fast")
+Animation.Tween(stroke, { Transparency = themeMgr.Current.BorderTransparency }, "Fast")
+end
+end)
+table.insert(optionButtons, {
+btn = optBtn,
+txt = optTxt,
+check = checkBox,
+label = label,
+})
+end
+end
+rebuildOptions()
+if searchBox then
+searchBox:GetPropertyChangedSignal("Text"):Connect(function()
+searchQuery = string.lower(searchBox.Text)
+for _, entry in ipairs(optionButtons) do
+entry.btn.Visible = (searchQuery == "") or (string.lower(entry.label):find(searchQuery, 1, true) ~= nil)
+end
+if expanded then
+heightSpring:SetTarget(computeExpandedHeight(getVisibleCount()))
+end
+end)
+end
+headerBtn.MouseButton1Click:Connect(function()
+expanded = not expanded
+if expanded then
+heightSpring:SetTarget(computeExpandedHeight(getVisibleCount()))
+Animation.Tween(chevHolder, { Rotation = 180 }, "Fast")
+Animation.Tween(stroke, { Transparency = themeMgr.Current.BorderStrongTransparency }, "Fast")
+else
+heightSpring:SetTarget(44)
+Animation.Tween(chevHolder, { Rotation = 0 }, "Fast")
+Animation.Tween(stroke, { Transparency = themeMgr.Current.BorderTransparency }, "Fast")
+end
+end)
+themeMgr:Listen(function()
+updateSelectionVisuals()
+end)
+local api = {
+Instance = card,
+Get = function()
+if multi then
+local arr = {}
+for _, item in ipairs(items) do
+if selected[tostring(item)] then
+table.insert(arr, item)
+end
+end
+return arr
+end
+return selected
+end,
+Set = function(_, val, silent)
+if multi then
+selected = {}
+if type(val) == "table" then
+for k, v in pairs(val) do
+if type(k) == "number" then
+selected[tostring(v)] = true
+elseif v == true then
+selected[tostring(k)] = true
+end
+end
+end
+else
+selected = tostring(val or "")
+end
+updateSelectionVisuals()
+emitSelection(silent)
+end,
+Refresh = function(_, newItems, keepSelection)
+items = table.clone(newItems or {})
+if not keepSelection then
+selected = multi and {} or (items[1] and tostring(items[1]) or "")
+end
+rebuildOptions()
+valueLabel.Text = formatDisplay()
+if expanded then
+heightSpring:SetTarget(computeExpandedHeight(getVisibleCount()))
+end
+end,
+SetVisible = function(_, v) card.Visible = v ~= false end,
+}
+if options.Flag and ctx.Config then
+ctx.Config:Register(options.Flag, {
+Type = "Dropdown",
+Get = function() return multi and selected or selected end,
+Set = function(v, silent) api:Set(v, silent) end,
+})
+end
+registerElement(ctx, {
+Name = options.Name or "Dropdown",
+Description = options.Description or "Select option",
+Frame = card,
+Flag = options.Flag,
+Value = multi and table.clone(selected) or selected,
+Tooltip = options.Tooltip,
+DependsOn = options.DependsOn,
+API = api,
+})
+return api
+end
+function Interactive.AddInput(container, ctx, options)
+options = options or {}
+local themeMgr = ctx.Theme
+local t = themeMgr.Current
+local value = tostring(options.Default or "")
+local numericOnly = options.Numeric == true
+local fireOnChange = options.OnChange == true
+local card = Services.Create("Frame", {
+Name = "Input_" .. tostring(options.Name or "Input"),
+BackgroundColor3 = t.SurfaceElevated,
+BorderSizePixel = 0,
+Size = UDim2.new(1, 0, 0, 62),
+LayoutOrder = ctx.NextOrder(),
+Parent = container,
+}, {
+Services.Corner(10),
+Services.Padding(9, 12, 9, 12),
+})
+themeMgr:Bind(card, "BackgroundColor3", "SurfaceElevated")
+local stroke = Services.Stroke(t.Border, 1, t.BorderTransparency)
+stroke.Parent = card
+themeMgr:Bind(stroke, "Color", "Border")
+local titleLabel = Services.Create("TextLabel", {
+BackgroundTransparency = 1,
+Size = UDim2.new(1, 0, 0, 16),
+Font = Enum.Font.GothamSemibold,
+Text = tostring(options.Name or "Input"),
+TextSize = 12,
+TextColor3 = t.Text,
+TextXAlignment = Enum.TextXAlignment.Left,
+TextTruncate = Enum.TextTruncate.AtEnd,
+Parent = card,
+})
+themeMgr:Bind(titleLabel, "TextColor3", "Text")
+local boxWrap = Services.Create("Frame", {
+AnchorPoint = Vector2.new(0, 1),
+Position = UDim2.fromScale(0, 1),
+Size = UDim2.new(1, 0, 0, 26),
+BackgroundColor3 = t.Input,
+Parent = card,
+}, {
+Services.Corner(7),
+Services.Padding(0, 9, 0, 9),
+})
+themeMgr:Bind(boxWrap, "BackgroundColor3", "Input")
+local boxStroke = Services.Stroke(t.Border, 1, 0.88)
+boxStroke.Parent = boxWrap
+local box = Services.Create("TextBox", {
+BackgroundTransparency = 1,
+Size = UDim2.fromScale(1, 1),
+Font = Enum.Font.Gotham,
+PlaceholderText = options.Placeholder or "Type here...",
+PlaceholderColor3 = t.TextDim,
+Text = value,
+TextSize = 12,
+TextColor3 = t.Text,
+TextXAlignment = Enum.TextXAlignment.Left,
+ClearTextOnFocus = options.ClearOnFocus == true,
+Parent = boxWrap,
+})
+themeMgr:Bind(box, "TextColor3", "Text")
+themeMgr:Bind(box, "PlaceholderColor3", "TextDim")
+local function setValue(text, silent)
+local str = tostring(text or "")
+if numericOnly then
+str = str:gsub("[^%d%.%-]", "")
+end
+value = str
+box.Text = str
+Helpers.EmitFlag(ctx, options.Flag, value)
+if not silent then
+Services.SpawnCallback(options.Callback, ctx.OnError, value)
+end
+end
+box.Focused:Connect(function()
+Animation.Tween(boxStroke, { Color = themeMgr.Current.Accent, Transparency = 0.2 }, "Fast")
+end)
+if fireOnChange then
+box:GetPropertyChangedSignal("Text"):Connect(function()
+if numericOnly then
+local cleaned = box.Text:gsub("[^%d%.%-]", "")
+if cleaned ~= box.Text then
+box.Text = cleaned
+end
+end
+value = box.Text
+Services.SpawnCallback(options.Callback, ctx.OnError, value)
+end)
+end
+box.FocusLost:Connect(function(enterPressed)
+Animation.Tween(boxStroke, { Color = themeMgr.Current.Border, Transparency = 0.88 }, "Fast")
+if not fireOnChange then
+if options.EnterOnly and not enterPressed then
+return
+end
+setValue(box.Text, false)
+end
+end)
+local api = {
+Instance = card,
+Get = function() return value end,
+Set = function(_, txt, silent) setValue(txt, silent) end,
+SetVisible = function(_, v) card.Visible = v ~= false end,
+}
+if options.Flag and ctx.Config then
+ctx.Config:Register(options.Flag, {
+Type = "Input",
+Get = function() return value end,
+Set = function(v, silent) setValue(v, silent) end,
+})
+end
+registerElement(ctx, {
+Name = options.Name or "Input",
+Description = options.Placeholder or "Text input",
+Frame = card,
+Flag = options.Flag,
+Value = value,
+Tooltip = options.Tooltip,
+DependsOn = options.DependsOn,
+API = api,
+})
+return api
+end
+function Interactive.AddKeybind(container, ctx, options)
+options = options or {}
+local themeMgr = ctx.Theme
+local t = themeMgr.Current
+local bound = options.Default or Enum.KeyCode.None
+local mode = options.Mode or "Toggle"
+local listening = false
+local activeState = false
+local function keyName(k)
+if typeof(k) == "EnumItem" then
+if k == Enum.KeyCode.None then
+return "None"
+end
+return k.Name:gsub("RightControl", "RCtrl"):gsub("LeftControl", "LCtrl"):gsub("RightShift", "RShift"):gsub("LeftShift", "LShift")
+end
+return tostring(k or "None")
+end
+local card = Services.Create("Frame", {
+Name = "Keybind_" .. tostring(options.Name or "Keybind"),
+BackgroundColor3 = t.SurfaceElevated,
+BorderSizePixel = 0,
+Size = UDim2.new(1, 0, 0, 40),
+LayoutOrder = ctx.NextOrder(),
+Parent = container,
+}, {
+Services.Corner(10),
+Services.Padding(0, 12, 0, 12),
+})
+themeMgr:Bind(card, "BackgroundColor3", "SurfaceElevated")
+Services.Stroke(t.Border, 1, t.BorderTransparency).Parent = card
+local titleLabel = Services.Create("TextLabel", {
+BackgroundTransparency = 1,
+Size = UDim2.new(1, -96, 1, 0),
+Font = Enum.Font.GothamSemibold,
+Text = tostring(options.Name or "Keybind"),
+TextSize = 13,
+TextColor3 = t.Text,
+TextXAlignment = Enum.TextXAlignment.Left,
+TextTruncate = Enum.TextTruncate.AtEnd,
+Parent = card,
+})
+themeMgr:Bind(titleLabel, "TextColor3", "Text")
+local keyBtn = Services.Create("TextButton", {
+AnchorPoint = Vector2.new(1, 0.5),
+Position = UDim2.new(1, 0, 0.5, 0),
+Size = UDim2.fromOffset(0, 24),
+AutomaticSize = Enum.AutomaticSize.X,
+BackgroundColor3 = t.Input,
+Font = Enum.Font.GothamBold,
+Text = keyName(bound),
+TextSize = 11,
+TextColor3 = t.Accent,
+AutoButtonColor = false,
+Parent = card,
+}, {
+Services.Corner(6),
+Services.Padding(0, 10, 0, 10),
+})
+themeMgr:Bind(keyBtn, "BackgroundColor3", "Input")
+themeMgr:Bind(keyBtn, "TextColor3", "Accent")
+local keyStroke = Services.Stroke(t.Border, 1, 0.85)
+keyStroke.Parent = keyBtn
+local hudId = tostring(options.Flag or (options.Name or "Keybind")) .. "_kb"
+if ctx.KeybindHUD then
+ctx.KeybindHUD:Register(hudId, options.Name or "Keybind", bound, mode, activeState)
+end
+local function setKey(newKey, silent)
+bound = newKey or Enum.KeyCode.None
+keyBtn.Text = keyName(bound)
+Helpers.EmitFlag(ctx, options.Flag, bound)
+if ctx.KeybindHUD then
+ctx.KeybindHUD:Update(hudId, bound, activeState)
+end
+if not silent then
+Services.SpawnCallback(options.ChangedCallback, ctx.OnError, bound)
+end
+end
+keyBtn.MouseButton1Click:Connect(function()
+if listening then
+return
+end
+listening = true
+keyBtn.Text = "..."
+Animation.Tween(keyStroke, { Color = themeMgr.Current.Accent, Transparency = 0.1 }, "Fast")
+end)
+ctx.Maid:Connect(UIS.InputBegan, function(input, gameProcessed)
+if listening then
+if input.KeyCode == Enum.KeyCode.Escape then
+listening = false
+keyBtn.Text = keyName(bound)
+Animation.Tween(keyStroke, { Color = themeMgr.Current.Border, Transparency = 0.85 }, "Fast")
+return
+end
+if input.KeyCode == Enum.KeyCode.Backspace then
+listening = false
+setKey(Enum.KeyCode.None, false)
+Animation.Tween(keyStroke, { Color = themeMgr.Current.Border, Transparency = 0.85 }, "Fast")
+return
+end
+if input.UserInputType == Enum.UserInputType.Keyboard and input.KeyCode ~= Enum.KeyCode.Unknown then
+listening = false
+setKey(input.KeyCode, false)
+Animation.Tween(keyStroke, { Color = themeMgr.Current.Border, Transparency = 0.85 }, "Fast")
+elseif input.UserInputType == Enum.UserInputType.MouseButton2 or input.UserInputType == Enum.UserInputType.MouseButton3 then
+listening = false
+setKey(input.UserInputType, false)
+Animation.Tween(keyStroke, { Color = themeMgr.Current.Border, Transparency = 0.85 }, "Fast")
+end
+return
+end
+if gameProcessed or bound == Enum.KeyCode.None then
+return
+end
+local matched = (input.KeyCode == bound) or (input.UserInputType == bound)
+if matched then
+if mode == "Hold" then
+activeState = true
+if ctx.KeybindHUD then ctx.KeybindHUD:Update(hudId, bound, true) end
+Services.SpawnCallback(options.Callback, ctx.OnError, true)
+elseif mode == "Always" then
+Services.SpawnCallback(options.Callback, ctx.OnError, true)
+else
+activeState = not activeState
+if ctx.KeybindHUD then ctx.KeybindHUD:Update(hudId, bound, activeState) end
+Services.SpawnCallback(options.Callback, ctx.OnError, activeState)
+end
+end
+end)
+ctx.Maid:Connect(UIS.InputEnded, function(input)
+if mode == "Hold" and bound ~= Enum.KeyCode.None then
+if input.KeyCode == bound or input.UserInputType == bound then
+if activeState then
+activeState = false
+if ctx.KeybindHUD then ctx.KeybindHUD:Update(hudId, bound, false) end
+Services.SpawnCallback(options.Callback, ctx.OnError, false)
+end
+end
+end
+end)
+local api = {
+Instance = card,
+Get = function() return bound end,
+Set = function(_, k, silent) setKey(k, silent) end,
+IsActive = function() return activeState end,
+SetVisible = function(_, v) card.Visible = v ~= false end,
+}
+if options.Flag and ctx.Config then
+ctx.Config:Register(options.Flag, {
+Type = "Keybind",
+Get = function() return bound end,
+Set = function(v, silent) setKey(v, silent) end,
+})
+end
+registerElement(ctx, {
+Name = options.Name or "Keybind",
+Description = "Bind key (" .. mode .. ")",
+Frame = card,
+Flag = options.Flag,
+Value = bound,
+Tooltip = options.Tooltip,
+DependsOn = options.DependsOn,
+API = api,
+})
+return api
+end
+function Interactive.AddColorPicker(container, ctx, options)
+options = options or {}
+local themeMgr = ctx.Theme
+local t = themeMgr.Current
+local color = typeof(options.Default) == "Color3" and options.Default or Color3.fromRGB(139, 92, 246)
+local hasAlpha = options.Alpha == true
+local alpha = Services.Clamp(tonumber(options.DefaultAlpha) or 1, 0, 1)
+local presetColors = options.Presets or {
+Color3.fromRGB(139, 92, 246),
+Color3.fromRGB(56, 189, 248),
+Color3.fromRGB(52, 211, 153),
+Color3.fromRGB(251, 191, 36),
+Color3.fromRGB(244, 63, 94),
+Color3.fromRGB(217, 70, 239),
+Color3.fromRGB(255, 255, 255),
+}
+local h, s, v = color:ToHSV()
+local expanded = false
+local rainbow = false
+local expandedH = hasAlpha and 262 or 236
+local card = Services.Create("Frame", {
+Name = "ColorPicker_" .. tostring(options.Name or "Color"),
+BackgroundColor3 = t.SurfaceElevated,
+BorderSizePixel = 0,
+Size = UDim2.new(1, 0, 0, 40),
+ClipsDescendants = true,
+LayoutOrder = ctx.NextOrder(),
+Parent = container,
+}, {
+Services.Corner(10),
+})
+themeMgr:Bind(card, "BackgroundColor3", "SurfaceElevated")
+local stroke = Services.Stroke(t.Border, 1, t.BorderTransparency)
+stroke.Parent = card
+themeMgr:Bind(stroke, "Color", "Border")
+local headerBtn = Services.Create("TextButton", {
+BackgroundTransparency = 1,
+Size = UDim2.new(1, 0, 0, 40),
+Text = "",
+AutoButtonColor = false,
+Parent = card,
+})
+local titleLabel = Services.Create("TextLabel", {
+BackgroundTransparency = 1,
+Position = UDim2.fromOffset(12, 0),
+Size = UDim2.new(1, -120, 1, 0),
+Font = Enum.Font.GothamSemibold,
+Text = tostring(options.Name or "Color"),
+TextSize = 13,
+TextColor3 = t.Text,
+TextXAlignment = Enum.TextXAlignment.Left,
+Parent = headerBtn,
+})
+themeMgr:Bind(titleLabel, "TextColor3", "Text")
+local hexBadge = Services.Create("TextLabel", {
+BackgroundTransparency = 1,
+AnchorPoint = Vector2.new(1, 0.5),
+Position = UDim2.new(1, -50, 0.5, 0),
+Size = UDim2.fromOffset(62, 18),
+Font = Enum.Font.GothamMedium,
+Text = Services.ColorToHex(color),
+TextSize = 11,
+TextColor3 = t.TextDim,
+TextXAlignment = Enum.TextXAlignment.Right,
+Parent = headerBtn,
+})
+themeMgr:Bind(hexBadge, "TextColor3", "TextDim")
+local swatch = Services.Create("Frame", {
+AnchorPoint = Vector2.new(1, 0.5),
+Position = UDim2.new(1, -12, 0.5, 0),
+Size = UDim2.fromOffset(30, 18),
+BackgroundColor3 = color,
+BorderSizePixel = 0,
+Parent = headerBtn,
+}, {
+Services.Corner(6),
+})
+Services.Stroke(Color3.fromRGB(255, 255, 255), 1, 0.72).Parent = swatch
+local body = Services.Create("Frame", {
+BackgroundTransparency = 1,
+Position = UDim2.fromOffset(0, 40),
+Size = UDim2.new(1, 0, 0, expandedH - 40),
+Parent = card,
+}, {
+Services.Padding(2, 12, 12, 12),
+})
+local svSquare = Services.Create("TextButton", {
+Size = UDim2.new(1, -28, 0, 114),
+Position = UDim2.fromOffset(0, 0),
+BackgroundColor3 = Color3.fromHSV(h, 1, 1),
+Text = "",
+AutoButtonColor = false,
+BorderSizePixel = 0,
+ClipsDescendants = true,
+Parent = body,
+}, {
+Services.Corner(8),
+})
+Services.Create("Frame", {
+Size = UDim2.fromScale(1, 1),
+BackgroundColor3 = Color3.fromRGB(255, 255, 255),
+BorderSizePixel = 0,
+Parent = svSquare,
+}, {
+Services.Corner(8),
+Services.Create("UIGradient", {
+Transparency = NumberSequence.new({
+NumberSequenceKeypoint.new(0, 0),
+NumberSequenceKeypoint.new(1, 1),
+}),
+}),
+})
+Services.Create("Frame", {
+Size = UDim2.fromScale(1, 1),
+BackgroundColor3 = Color3.fromRGB(0, 0, 0),
+BorderSizePixel = 0,
+ZIndex = 2,
+Parent = svSquare,
+}, {
+Services.Corner(8),
+Services.Create("UIGradient", {
+Rotation = 90,
+Transparency = NumberSequence.new({
+NumberSequenceKeypoint.new(0, 1),
+NumberSequenceKeypoint.new(1, 0),
+}),
+}),
+})
+local svCursor = Services.Create("Frame", {
+AnchorPoint = Vector2.new(0.5, 0.5),
+Position = UDim2.fromScale(s, 1 - v),
+Size = UDim2.fromOffset(12, 12),
+BackgroundColor3 = color,
+ZIndex = 4,
+Parent = svSquare,
+}, {
+Services.Corner(99),
+})
+Services.Stroke(Color3.fromRGB(255, 255, 255), 2, 0).Parent = svCursor
+local hueBar = Services.Create("TextButton", {
+AnchorPoint = Vector2.new(1, 0),
+Position = UDim2.new(1, 0, 0, 0),
+Size = UDim2.new(0, 18, 0, 114),
+BackgroundColor3 = Color3.fromRGB(255, 255, 255),
+Text = "",
+AutoButtonColor = false,
+BorderSizePixel = 0,
+Parent = body,
+}, {
+Services.Corner(8),
+Services.Create("UIGradient", {
+Rotation = 90,
+Color = ColorSequence.new({
+ColorSequenceKeypoint.new(0.00, Color3.fromRGB(255, 0, 0)),
+ColorSequenceKeypoint.new(0.17, Color3.fromRGB(255, 255, 0)),
+ColorSequenceKeypoint.new(0.33, Color3.fromRGB(0, 255, 0)),
+ColorSequenceKeypoint.new(0.50, Color3.fromRGB(0, 255, 255)),
+ColorSequenceKeypoint.new(0.67, Color3.fromRGB(0, 0, 255)),
+ColorSequenceKeypoint.new(0.83, Color3.fromRGB(255, 0, 255)),
+ColorSequenceKeypoint.new(1.00, Color3.fromRGB(255, 0, 0)),
+}),
+}),
+})
+local hueCursor = Services.Create("Frame", {
+AnchorPoint = Vector2.new(0.5, 0.5),
+Position = UDim2.new(0.5, 0, h, 0),
+Size = UDim2.new(1, 4, 0, 5),
+BackgroundColor3 = Color3.fromRGB(255, 255, 255),
+BorderSizePixel = 0,
+Parent = hueBar,
+}, {
+Services.Corner(3),
+})
+local bottomRow = Services.Create("Frame", {
+BackgroundTransparency = 1,
+Position = UDim2.fromOffset(0, 124),
+Size = UDim2.new(1, 0, 0, 28),
+Parent = body,
+})
+local hexInput = Services.Create("TextBox", {
+Size = UDim2.new(0.58, -4, 1, 0),
+BackgroundColor3 = t.Input,
+Font = Enum.Font.GothamSemibold,
+Text = Services.ColorToHex(color),
+PlaceholderText = "#8B5CF6",
+TextSize = 11,
+TextColor3 = t.Text,
+ClearTextOnFocus = false,
+Parent = bottomRow,
+}, {
+Services.Corner(7),
+})
+themeMgr:Bind(hexInput, "BackgroundColor3", "Input")
+themeMgr:Bind(hexInput, "TextColor3", "Text")
+Services.Stroke(t.Border, 1, 0.88).Parent = hexInput
+local rbBtn = Services.Create("TextButton", {
+AnchorPoint = Vector2.new(1, 0),
+Position = UDim2.fromScale(1, 0),
+Size = UDim2.new(0.42, -4, 1, 0),
+BackgroundColor3 = t.Input,
+Font = Enum.Font.GothamSemibold,
+Text = "Rainbow",
+TextSize = 11,
+TextColor3 = t.TextMuted,
+AutoButtonColor = false,
+Parent = bottomRow,
+}, {
+Services.Corner(7),
+})
+Services.Stroke(t.Border, 1, 0.88).Parent = rbBtn
+local heightSpring = Animation.Spring.new(40, 340, 30, function(ht)
+card.Size = UDim2.new(1, 0, 0, math.floor(ht + 0.5))
+end)
+ctx.Maid:Give(heightSpring)
+local function applyColor(silent)
+color = Color3.fromHSV(h, s, v)
+local hex = Services.ColorToHex(color)
+swatch.BackgroundColor3 = color
+svSquare.BackgroundColor3 = Color3.fromHSV(h, 1, 1)
+svCursor.Position = UDim2.fromScale(s, 1 - v)
+svCursor.BackgroundColor3 = color
+hueCursor.Position = UDim2.new(0.5, 0, h, 0)
+hexBadge.Text = hex
+hexInput.Text = hex
+Helpers.EmitFlag(ctx, options.Flag, color)
+if not silent then
+Services.SpawnCallback(options.Callback, ctx.OnError, color)
+end
+end
+local dragSV, dragHue = false, false
+local function updateSV(pos)
+local ap = svSquare.AbsolutePosition
+local as = svSquare.AbsoluteSize
+s = Services.Clamp((pos.X - ap.X) / math.max(1, as.X), 0, 1)
+v = 1 - Services.Clamp((pos.Y - ap.Y) / math.max(1, as.Y), 0, 1)
+applyColor(false)
+end
+local function updateHue(pos)
+local ap = hueBar.AbsolutePosition
+local as = hueBar.AbsoluteSize
+h = Services.Clamp((pos.Y - ap.Y) / math.max(1, as.Y), 0, 1)
+applyColor(false)
+end
+svSquare.InputBegan:Connect(function(input)
+if isPointerDown(input) then
+rainbow = false
+dragSV = true
+updateSV(input.Position)
+end
+end)
+hueBar.InputBegan:Connect(function(input)
+if isPointerDown(input) then
+rainbow = false
+dragHue = true
+updateHue(input.Position)
+end
+end)
+ctx.Maid:Connect(UIS.InputChanged, function(input)
+if isPointerMove(input) then
+if dragSV then updateSV(input.Position) end
+if dragHue then updateHue(input.Position) end
+end
+end)
+ctx.Maid:Connect(UIS.InputEnded, function(input)
+if isPointerDown(input) then
+dragSV = false
+dragHue = false
+end
+end)
+hexInput.FocusLost:Connect(function()
+local parsed = Services.HexToColor(hexInput.Text)
+if parsed then
+rainbow = false
+h, s, v = parsed:ToHSV()
+applyColor(false)
+else
+hexInput.Text = Services.ColorToHex(color)
+end
+end)
+local rainbowConn = nil
+rbBtn.MouseButton1Click:Connect(function()
+rainbow = not rainbow
+rbBtn.TextColor3 = rainbow and themeMgr.Current.Accent or themeMgr.Current.TextMuted
+rbBtn.Text = rainbow and "Rainbow ✓" or "Rainbow"
+if rainbow and not rainbowConn and Services.RunService then
+rainbowConn = Services.RunService.Heartbeat:Connect(function(dt)
+if not rainbow then
+if rainbowConn then
+rainbowConn:Disconnect()
+rainbowConn = nil
+end
+return
+end
+h = (h + dt * 0.22) % 1
+applyColor(false)
+end)
+ctx.Maid:Give(rainbowConn)
+end
+end)
+local presetRow = Services.Create("Frame", {
+BackgroundTransparency = 1,
+Position = UDim2.fromOffset(0, hasAlpha and 182 or 158),
+Size = UDim2.new(1, 0, 0, 20),
+Parent = body,
+}, {
+Services.ListLayout(6, Enum.FillDirection.Horizontal, Enum.HorizontalAlignment.Left, Enum.VerticalAlignment.Center),
+})
+for idx, pCol in ipairs(presetColors) do
+local dot = Services.Create("TextButton", {
+BackgroundColor3 = pCol,
+Size = UDim2.fromOffset(18, 18),
+Text = "",
+AutoButtonColor = false,
+LayoutOrder = idx,
+Parent = presetRow,
+}, {
+Services.Corner(99),
+})
+Services.Stroke(Color3.fromRGB(255, 255, 255), 1, 0.72).Parent = dot
+dot.MouseButton1Click:Connect(function()
+rainbow = false
+h, s, v = pCol:ToHSV()
+applyColor(false)
+end)
+end
+local alphaFill, alphaThumb
+if hasAlpha then
+local alphaBar = Services.Create("TextButton", {
+Position = UDim2.fromOffset(0, 158),
+Size = UDim2.new(1, 0, 0, 14),
+BackgroundColor3 = t.Input,
+Text = "",
+AutoButtonColor = false,
+BorderSizePixel = 0,
+ClipsDescendants = true,
+Parent = body,
+}, {
+Services.Corner(99),
+})
+alphaFill = Services.Create("Frame", {
+Size = UDim2.fromScale(alpha, 1),
+BackgroundColor3 = color,
+BorderSizePixel = 0,
+Parent = alphaBar,
+}, {
+Services.Corner(99),
+})
+alphaThumb = Services.Create("Frame", {
+AnchorPoint = Vector2.new(0.5, 0.5),
+Position = UDim2.fromScale(alpha, 0.5),
+Size = UDim2.fromOffset(10, 14),
+BackgroundColor3 = Color3.fromRGB(255, 255, 255),
+BorderSizePixel = 0,
+ZIndex = 3,
+Parent = alphaBar,
+}, {
+Services.Corner(4),
+})
+local dragAlpha = false
+local function updateAlpha(pos)
+local ap = alphaBar.AbsolutePosition
+local as = alphaBar.AbsoluteSize
+alpha = Services.Clamp((pos.X - ap.X) / math.max(1, as.X), 0, 1)
+alphaFill.Size = UDim2.fromScale(alpha, 1)
+alphaFill.BackgroundColor3 = color
+alphaThumb.Position = UDim2.fromScale(alpha, 0.5)
+swatch.BackgroundTransparency = 1 - alpha
+Services.SpawnCallback(options.Callback, ctx.OnError, color, alpha)
+end
+alphaBar.InputBegan:Connect(function(inp)
+if isPointerDown(inp) then
+dragAlpha = true
+updateAlpha(inp.Position)
+end
+end)
+ctx.Maid:Connect(UIS.InputChanged, function(inp)
+if dragAlpha and isPointerMove(inp) then updateAlpha(inp.Position) end
+end)
+ctx.Maid:Connect(UIS.InputEnded, function(inp)
+if isPointerDown(inp) then dragAlpha = false end
+end)
+end
+headerBtn.MouseButton1Click:Connect(function()
+expanded = not expanded
+heightSpring:SetTarget(expanded and expandedH or 40)
+Animation.Tween(stroke, { Transparency = expanded and themeMgr.Current.BorderStrongTransparency or themeMgr.Current.BorderTransparency }, "Fast")
+end)
+local api = {
+Instance = card,
+Get = function() return color, alpha end,
+GetAlpha = function() return alpha end,
+SetAlpha = function(_, a, silent)
+alpha = Services.Clamp(tonumber(a) or 1, 0, 1)
+swatch.BackgroundTransparency = 1 - alpha
+if not silent then
+Services.SpawnCallback(options.Callback, ctx.OnError, color, alpha)
+end
+end,
+Set = function(_, newColor, silent)
+if typeof(newColor) == "Color3" then
+h, s, v = newColor:ToHSV()
+applyColor(silent)
+end
+end,
+SetVisible = function(_, vis) card.Visible = vis ~= false end,
+}
+if options.Flag and ctx.Config then
+ctx.Config:Register(options.Flag, {
+Type = "ColorPicker",
+Get = function() return color end,
+Set = function(c, silent) api:Set(c, silent) end,
+})
+end
+registerElement(ctx, {
+Name = options.Name or "Color",
+Description = "Color picker",
+Frame = card,
+Flag = options.Flag,
+Value = color,
+Tooltip = options.Tooltip,
+DependsOn = options.DependsOn,
+API = api,
+})
+return api
+end
+return Interactive
+end
+__M["components/Extras"]=function(require)
+local Services = require("core/Services")
+local Animation = require("core/Animation")
+local Icons = require("core/Icons")
+local Helpers = require("components/Helpers")
+local Extras = {}
+function Extras.AddProgressBar(container, ctx, options)
+options = options or {}
+local themeMgr = ctx.Theme
+local t = themeMgr.Current
+local maxVal = math.max(0.0001, tonumber(options.Max) or 100)
+local value = Services.Clamp(tonumber(options.Value or options.Default) or 0, 0, maxVal)
+local suffix = tostring(options.Suffix or "")
+local showPercent = options.ShowPercent ~= false
+local customColor = options.Color
+local card = Services.Create("Frame", {
+Name = "ProgressBar_" .. tostring(options.Name or "Progress"),
+BackgroundColor3 = t.SurfaceElevated,
+BorderSizePixel = 0,
+Size = UDim2.new(1, 0, 0, 48),
+LayoutOrder = ctx.NextOrder(),
+Parent = container,
+}, {
+Services.Corner(10),
+Services.Padding(9, 12, 10, 12),
+})
+themeMgr:Bind(card, "BackgroundColor3", "SurfaceElevated")
+Services.Stroke(t.Border, 1, t.BorderTransparency).Parent = card
+local top = Services.Create("Frame", {
+BackgroundTransparency = 1,
+Size = UDim2.new(1, 0, 0, 16),
+Parent = card,
+})
+local titleLabel = Services.Create("TextLabel", {
+BackgroundTransparency = 1,
+Size = UDim2.new(1, -90, 1, 0),
+Font = Enum.Font.GothamSemibold,
+Text = tostring(options.Name or "Progress"),
+TextSize = 12,
+TextColor3 = t.Text,
+TextXAlignment = Enum.TextXAlignment.Left,
+TextTruncate = Enum.TextTruncate.AtEnd,
+Parent = top,
+})
+themeMgr:Bind(titleLabel, "TextColor3", "Text")
+local function formatReadout(v, m, override)
+if override ~= nil then
+return tostring(override)
+end
+if showPercent then
+return string.format("%d%%", math.floor((v / m) * 100 + 0.5))
+end
+return tostring(Services.Round(v, 1)) .. " / " .. tostring(Services.Round(m, 1)) .. suffix
+end
+local readout = Services.Create("TextLabel", {
+BackgroundTransparency = 1,
+AnchorPoint = Vector2.new(1, 0),
+Position = UDim2.fromScale(1, 0),
+Size = UDim2.fromOffset(88, 16),
+Font = Enum.Font.GothamBold,
+Text = formatReadout(value, maxVal, options.Text),
+TextSize = 11,
+TextColor3 = customColor or t.Accent,
+TextXAlignment = Enum.TextXAlignment.Right,
+Parent = top,
+})
+if not customColor then
+themeMgr:Bind(readout, "TextColor3", "Accent")
+end
+local track = Services.Create("Frame", {
+AnchorPoint = Vector2.new(0, 1),
+Position = UDim2.fromScale(0, 1),
+Size = UDim2.new(1, 0, 0, 7),
+BackgroundColor3 = t.Input,
+BorderSizePixel = 0,
+ClipsDescendants = true,
+Parent = card,
+}, {
+Services.Corner(99),
+})
+themeMgr:Bind(track, "BackgroundColor3", "Input")
+local initPct = Services.Clamp(value / maxVal, 0, 1)
+local fill = Services.Create("Frame", {
+Size = UDim2.fromScale(initPct, 1),
+BackgroundColor3 = customColor or t.Accent,
+BorderSizePixel = 0,
+Parent = track,
+}, {
+Services.Corner(99),
+})
+if not customColor then
+local grad = Services.Create("UIGradient", {
+Color = ColorSequence.new({
+ColorSequenceKeypoint.new(0, t.Accent),
+ColorSequenceKeypoint.new(1, t.AccentSecondary),
+}),
+Parent = fill,
+})
+themeMgr:Listen(function(cur)
+fill.BackgroundColor3 = cur.Accent
+grad.Color = ColorSequence.new({
+ColorSequenceKeypoint.new(0, cur.Accent),
+ColorSequenceKeypoint.new(1, cur.AccentSecondary),
+})
+end)
+end
+local spring = Animation.Spring.new(initPct, 280, 26, function(p)
+fill.Size = UDim2.fromScale(Services.Clamp(p, 0, 1), 1)
+end)
+ctx.Maid:Give(spring)
+local api = {
+Instance = card,
+Get = function() return value, maxVal end,
+Set = function(_, newVal, newMax, customText)
+if newMax ~= nil then
+maxVal = math.max(0.0001, tonumber(newMax) or maxVal)
+end
+value = Services.Clamp(tonumber(newVal) or 0, 0, maxVal)
+readout.Text = formatReadout(value, maxVal, customText)
+spring:SetTarget(value / maxVal)
+end,
+SetColor = function(_, col)
+if typeof(col) == "Color3" then
+fill.BackgroundColor3 = col
+readout.TextColor3 = col
+end
+end,
+SetVisible = function(_, vis)
+card.Visible = vis ~= false
+end,
+}
+Helpers.RegisterElement(ctx, {
+Name = options.Name or "Progress Bar",
+Description = "Live progress indicator",
+Frame = card,
+Flag = options.Flag,
+Value = value,
+Tooltip = options.Tooltip,
+DependsOn = options.DependsOn,
+API = api,
+})
+return api
+end
+function Extras.AddStatCard(container, ctx, options)
+options = options or {}
+local themeMgr = ctx.Theme
+local t = themeMgr.Current
+local accentCol = options.Color or t.Accent
+local card = Services.Create("Frame", {
+Name = "StatCard_" .. tostring(options.Name or "Stat"),
+BackgroundColor3 = t.SurfaceElevated,
+BorderSizePixel = 0,
+Size = UDim2.new(1, 0, 0, 62),
+LayoutOrder = ctx.NextOrder(),
+Parent = container,
+}, {
+Services.Corner(10),
+Services.Padding(10, 12, 10, 12),
+})
+themeMgr:Bind(card, "BackgroundColor3", "SurfaceElevated")
+Services.Stroke(t.Border, 1, t.BorderTransparency).Parent = card
+local leftOffset = 0
+if options.Icon then
+local iconBox = Services.Create("Frame", {
+AnchorPoint = Vector2.new(0, 0.5),
+Position = UDim2.new(0, 0, 0.5, 0),
+Size = UDim2.fromOffset(36, 36),
+BackgroundColor3 = accentCol,
+BackgroundTransparency = 0.85,
+Parent = card,
+}, {
+Services.Corner(9),
+})
+Services.Stroke(accentCol, 1, 0.65).Parent = iconBox
+local ico = Icons.Render(iconBox, options.Icon, accentCol, 16, 3)
+if not options.Color then
+themeMgr:Bind(iconBox, "BackgroundColor3", "Accent")
+if ico and ico:IsA("TextLabel") then
+themeMgr:Bind(ico, "TextColor3", "Accent")
+end
+end
+leftOffset = 48
+end
+local titleLabel = Services.Create("TextLabel", {
+BackgroundTransparency = 1,
+Position = UDim2.fromOffset(leftOffset, 2),
+Size = UDim2.new(1, -leftOffset - 64, 0, 14),
+Font = Enum.Font.GothamMedium,
+Text = tostring(options.Name or "Metric"),
+TextSize = 11,
+TextColor3 = t.TextDim,
+TextXAlignment = Enum.TextXAlignment.Left,
+TextTruncate = Enum.TextTruncate.AtEnd,
+Parent = card,
+})
+themeMgr:Bind(titleLabel, "TextColor3", "TextDim")
+local valLabel = Services.Create("TextLabel", {
+BackgroundTransparency = 1,
+Position = UDim2.fromOffset(leftOffset, 18),
+Size = UDim2.new(1, -leftOffset - 64, 0, 24),
+Font = Enum.Font.GothamBold,
+Text = tostring(options.Value or "0"),
+TextSize = 20,
+TextColor3 = t.Text,
+TextXAlignment = Enum.TextXAlignment.Left,
+TextTruncate = Enum.TextTruncate.AtEnd,
+Parent = card,
+})
+themeMgr:Bind(valLabel, "TextColor3", "Text")
+local deltaBadge = Services.Create("TextLabel", {
+AnchorPoint = Vector2.new(1, 0.5),
+Position = UDim2.new(1, 0, 0.5, 0),
+Size = UDim2.fromOffset(0, 20),
+AutomaticSize = Enum.AutomaticSize.X,
+BackgroundColor3 = options.DeltaColor or t.Success,
+BackgroundTransparency = 0.84,
+Font = Enum.Font.GothamBold,
+Text = options.Delta and tostring(options.Delta) or "",
+TextSize = 10,
+TextColor3 = options.DeltaColor or t.Success,
+Visible = options.Delta ~= nil and options.Delta ~= "",
+Parent = card,
+}, {
+Services.Corner(6),
+Services.Padding(0, 7, 0, 7),
+})
+local api = {
+Instance = card,
+Set = function(_, newValue, newDelta, deltaColor)
+if newValue ~= nil then
+valLabel.Text = tostring(newValue)
+end
+if newDelta ~= nil then
+deltaBadge.Text = tostring(newDelta)
+deltaBadge.Visible = newDelta ~= ""
+if deltaColor then
+deltaBadge.BackgroundColor3 = deltaColor
+deltaBadge.TextColor3 = deltaColor
+end
+end
+end,
+SetTitle = function(_, txt)
+titleLabel.Text = tostring(txt or "")
+end,
+SetVisible = function(_, vis)
+card.Visible = vis ~= false
+end,
+}
+Helpers.RegisterElement(ctx, {
+Name = options.Name or "Stat Card",
+Description = "Live KPI readout",
+Frame = card,
+Flag = options.Flag,
+Value = options.Value,
+Tooltip = options.Tooltip,
+DependsOn = options.DependsOn,
+API = api,
+})
+return api
+end
+function Extras.AddSegmented(container, ctx, options)
+options = options or {}
+local themeMgr = ctx.Theme
+local t = themeMgr.Current
+local items = table.clone(options.Options or { "Option A", "Option B" })
+if #items == 0 then
+items = { "Default" }
+end
+local count = #items
+local selectedIdx = 1
+if options.Default ~= nil then
+for i, item in ipairs(items) do
+if tostring(item) == tostring(options.Default) or i == options.Default then
+selectedIdx = i
+break
+end
+end
+end
+local value = tostring(items[selectedIdx])
+local hasTitle = options.Name and options.Name ~= ""
+local wrap = Services.Create("Frame", {
+Name = "Segmented_" .. tostring(options.Name or "Seg"),
+BackgroundTransparency = 1,
+Size = UDim2.new(1, 0, 0, hasTitle and 56 or 34),
+LayoutOrder = ctx.NextOrder(),
+Parent = container,
+})
+if hasTitle then
+local titleLbl = Services.Create("TextLabel", {
+BackgroundTransparency = 1,
+Size = UDim2.new(1, 0, 0, 18),
+Font = Enum.Font.GothamSemibold,
+Text = tostring(options.Name),
+TextSize = 12,
+TextColor3 = t.Text,
+TextXAlignment = Enum.TextXAlignment.Left,
+Parent = wrap,
+})
+themeMgr:Bind(titleLbl, "TextColor3", "Text")
+end
+local track = Services.Create("Frame", {
+AnchorPoint = Vector2.new(0, 1),
+Position = UDim2.fromScale(0, 1),
+Size = UDim2.new(1, 0, 0, 34),
+BackgroundColor3 = t.Input,
+BorderSizePixel = 0,
+ClipsDescendants = true,
+Parent = wrap,
+}, {
+Services.Corner(9),
+Services.Padding(3, 3, 3, 3),
+})
+themeMgr:Bind(track, "BackgroundColor3", "Input")
+Services.Stroke(t.Border, 1, 0.90).Parent = track
+local pill = Services.Create("Frame", {
+Name = "ActivePill",
+Size = UDim2.new(1 / count, 0, 1, 0),
+Position = UDim2.fromScale((selectedIdx - 1) / count, 0),
+BackgroundColor3 = t.Accent,
+BorderSizePixel = 0,
+ZIndex = 2,
+Parent = track,
+}, {
+Services.Corner(7),
+})
+themeMgr:Bind(pill, "BackgroundColor3", "Accent")
+local pillSpring = Animation.Spring.new((selectedIdx - 1) / count, 380, 28, function(xScale)
+pill.Position = UDim2.fromScale(xScale, 0)
+end)
+ctx.Maid:Give(pillSpring)
+local btns = {}
+local function updateVisuals(silent)
+local cur = themeMgr.Current
+for i, b in ipairs(btns) do
+Animation.Tween(b, {
+TextColor3 = (i == selectedIdx) and Color3.fromRGB(255, 255, 255) or cur.TextMuted,
+}, "Fast")
+end
+pillSpring:SetTarget((selectedIdx - 1) / count)
+value = tostring(items[selectedIdx])
+Helpers.EmitFlag(ctx, options.Flag, value)
+if not silent then
+Services.SpawnCallback(options.Callback, ctx.OnError, value, selectedIdx)
+end
+end
+for i, item in ipairs(items) do
+local btn = Services.Create("TextButton", {
+BackgroundTransparency = 1,
+Position = UDim2.fromScale((i - 1) / count, 0),
+Size = UDim2.new(1 / count, 0, 1, 0),
+Font = Enum.Font.GothamSemibold,
+Text = tostring(item),
+TextSize = 11,
+TextColor3 = (i == selectedIdx) and Color3.fromRGB(255, 255, 255) or t.TextMuted,
+AutoButtonColor = false,
+ZIndex = 3,
+Parent = track,
+})
+btn.MouseButton1Click:Connect(function()
+if selectedIdx ~= i then
+selectedIdx = i
+updateVisuals(false)
+end
+end)
+table.insert(btns, btn)
+end
+themeMgr:Listen(function(cur)
+for i, b in ipairs(btns) do
+b.TextColor3 = (i == selectedIdx) and Color3.fromRGB(255, 255, 255) or cur.TextMuted
+end
+end)
+local api = {
+Instance = wrap,
+Get = function() return value, selectedIdx end,
+Set = function(_, valOrIdx, silent)
+for i, item in ipairs(items) do
+if tostring(item) == tostring(valOrIdx) or i == valOrIdx then
+selectedIdx = i
+updateVisuals(silent)
+return
+end
+end
+end,
+SetVisible = function(_, vis)
+wrap.Visible = vis ~= false
+end,
+}
+if options.Flag and ctx.Config then
+ctx.Config:Register(options.Flag, {
+Type = "Segmented",
+Get = function() return value end,
+Set = function(v, silent) api:Set(v, silent) end,
+})
+end
+Helpers.RegisterElement(ctx, {
+Name = options.Name or "Segmented",
+Description = table.concat(items, " / "),
+Frame = wrap,
+Flag = options.Flag,
+Value = value,
+Tooltip = options.Tooltip,
+DependsOn = options.DependsOn,
+API = api,
+})
+return api
+end
+return Extras
+end
+__M["Akyris"]=function(require)
+local Services = require("core/Services")
+local Animation = require("core/Animation")
+local Icons = require("core/Icons")
+local Themes = require("core/Themes")
+local DragResize = require("features/DragResize")
+local Config = require("features/Config")
+local Notify = require("features/Notify")
+local KeySystem = require("features/KeySystem")
+local Tooltip = require("features/Tooltip")
+local KeybindHUD = require("features/KeybindHUD")
+local Basic = require("components/Basic")
+local Interactive = require("components/Interactive")
+local Extras = require("components/Extras")
+local Akyris = {
+Version = "2.1.0",
+Themes = Themes.Presets,
+ThemeOrder = Themes.Order,
+Flags = {},
+Elements = {},
+}
+local UIS = Services.UserInputService
+local RunService = Services.RunService
+local Lighting = Services.Lighting
+local function getGlobalStore()
+if type(getgenv) == "function" then
+local ok, env = pcall(getgenv)
+if ok and type(env) == "table" then
+return env
+end
+end
+return _G
+end
+function Akyris:CreateWindow(options)
+options = options or {}
+if options.Singleton ~= false then
+local store = getGlobalStore()
+if store._AKYRIS_UI_ACTIVE and type(store._AKYRIS_UI_ACTIVE.Destroy) == "function" then
+pcall(function()
+store._AKYRIS_UI_ACTIVE:Destroy()
+end)
+end
+end
+local maid = Services.Maid.new()
+local themeMgr = Themes.CreateManager(options.Theme or "Obsidian Glass")
+maid:Give(themeMgr)
+local configFolder = options.ConfigFolder or ("AkyrisHub/" .. tostring(options.Name or "Hub"):gsub("[^%w%-%_]", ""))
+local configMgr = Config.new(configFolder)
+local titleText = tostring(options.Name or options.Title or "Akyris Hub")
+local subtitleText = tostring(options.Subtitle or ("v" .. Akyris.Version))
+local toggleKey = options.ToggleKey or Enum.KeyCode.RightShift
+local useBlur = options.Blur ~= false
+local singleton = options.Singleton ~= false
+local defaultSize = options.Size or Vector2.new(760, 500)
+local isMobile = Services.IsMobile()
+local screenGui = Services.Create("ScreenGui", {
+Name = Services.RandomName("AkyrisUI_"),
+IgnoreGuiInset = true,
+ResetOnSpawn = false,
+ZIndexBehavior = Enum.ZIndexBehavior.Sibling,
+DisplayOrder = options.DisplayOrder or 200,
+})
+Services.ProtectGui(screenGui)
+local guiParent = Services.GetGuiParent()
+if guiParent then
+screenGui.Parent = guiParent
+end
+maid:Give(screenGui)
+local notifyMgr = Notify.CreateManager(screenGui, themeMgr, maid)
+local tooltipMgr = Tooltip.CreateManager(screenGui, themeMgr, maid)
+local keybindHUD = KeybindHUD.CreateManager(screenGui, themeMgr, maid, options.KeybindHUD == true)
+local flagChanged = Services.Signal.new()
+maid:Give(flagChanged)
+if type(options.KeySystem) == "table" and options.KeySystem.Enabled ~= false then
+local ok = KeySystem.Prompt(screenGui, themeMgr, options.KeySystem, notifyMgr)
+if not ok then
+maid:Clean()
+return nil
+end
+end
+local blurEffect = nil
+if useBlur and Lighting then
+local ok, blur = pcall(function()
+return Services.Create("BlurEffect", {
+Name = "AkyrisBlur",
+Size = 0,
+Enabled = true,
+Parent = Lighting,
+})
+end)
+if ok and blur then
+blurEffect = blur
+maid:Give(blurEffect)
+end
+end
+local function onCallbackError(err)
+if options.ShowErrors ~= false then
+notifyMgr:Push({
+Title = "Callback Error",
+Content = tostring(err):sub(1, 140),
+Type = "error",
+Duration = 4.5,
+})
+end
+end
+local flags = Akyris.Flags
+local elements = Akyris.Elements
+local searchIndex = {}
+local tabs = {}
+local activeTab = nil
+local windowVisible = true
+local minimized = false
+local destroyed = false
+local Window = {
+Name = titleText,
+Flags = flags,
+Elements = elements,
+Theme = themeMgr,
+Config = configMgr,
+NotifyManager = notifyMgr,
+TooltipManager = tooltipMgr,
+KeybindHUD = keybindHUD,
+OnFlagChanged = flagChanged,
+ScreenGui = screenGui,
+OnDestroy = Services.Signal.new(),
+}
+maid:Give(Window.OnDestroy)
+local vp = Services.GetViewportSize()
+local targetW = math.min(defaultSize.X, math.max(520, vp.X - 48))
+local targetH = math.min(defaultSize.Y, math.max(360, vp.Y - 64))
+local autoScale = isMobile and math.clamp(math.min(vp.X / 840, vp.Y / 560), 0.72, 1.0) or 1.0
+local userScale = tonumber(options.Scale) or autoScale
+local shell = Services.Create("Frame", {
+Name = "AkyrisWindow",
+AnchorPoint = Vector2.new(0.5, 0.5),
+Position = UDim2.fromScale(0.5, 0.5),
+Size = UDim2.fromOffset(targetW, targetH),
+BackgroundTransparency = 1,
+ZIndex = 10,
+Parent = screenGui,
+})
+local windowScale = Services.Create("UIScale", {
+Scale = userScale * 0.90,
+Parent = shell,
+})
+local ambientShadow = Services.Create("Frame", {
+Name = "AmbientGlow",
+AnchorPoint = Vector2.new(0.5, 0.5),
+Position = UDim2.new(0.5, 0, 0.5, 4),
+Size = UDim2.new(1, 22, 1, 22),
+BackgroundColor3 = themeMgr.Current.Accent,
+BackgroundTransparency = 0.90,
+BorderSizePixel = 0,
+ZIndex = 8,
+Parent = shell,
+}, {
+Services.Corner(22),
+})
+themeMgr:Bind(ambientShadow, "BackgroundColor3", "Accent")
+local softShadow = Services.Create("Frame", {
+Name = "DropShadow",
+AnchorPoint = Vector2.new(0.5, 0.5),
+Position = UDim2.new(0.5, 0, 0.5, 8),
+Size = UDim2.new(1, 10, 1, 10),
+BackgroundColor3 = Color3.fromRGB(0, 0, 0),
+BackgroundTransparency = 0.55,
+BorderSizePixel = 0,
+ZIndex = 9,
+Parent = shell,
+}, {
+Services.Corner(18),
+})
+local main = Services.Create("Frame", {
+Name = "MainFrame",
+Size = UDim2.fromScale(1, 1),
+BackgroundColor3 = themeMgr.Current.Background,
+BackgroundTransparency = themeMgr.Current.GlassTransparency,
+BorderSizePixel = 0,
+ClipsDescendants = true,
+ZIndex = 10,
+Parent = shell,
+}, {
+Services.Corner(16),
+})
+themeMgr:Bind(main, "BackgroundColor3", "Background")
+themeMgr:Bind(main, "BackgroundTransparency", "GlassTransparency")
+local mainStroke = Services.Stroke(themeMgr.Current.Border, 1, themeMgr.Current.BorderStrongTransparency)
+mainStroke.Parent = main
+themeMgr:Bind(mainStroke, "Color", "Border")
+local topSheen = Services.Create("Frame", {
+Name = "TopSheen",
+Size = UDim2.new(1, 0, 0, 2),
+BackgroundColor3 = themeMgr.Current.Accent,
+BackgroundTransparency = 0.25,
+BorderSizePixel = 0,
+ZIndex = 20,
+Parent = main,
+})
+local topSheenGrad = Services.Create("UIGradient", {
+Color = ColorSequence.new({
+ColorSequenceKeypoint.new(0, themeMgr.Current.Accent),
+ColorSequenceKeypoint.new(0.5, themeMgr.Current.AccentSecondary),
+ColorSequenceKeypoint.new(1, themeMgr.Current.Accent),
+}),
+Transparency = NumberSequence.new({
+NumberSequenceKeypoint.new(0, 0.85),
+NumberSequenceKeypoint.new(0.5, 0.0),
+NumberSequenceKeypoint.new(1, 0.85),
+}),
+Parent = topSheen,
+})
+themeMgr:Listen(function(cur)
+topSheen.BackgroundColor3 = cur.Accent
+topSheenGrad.Color = ColorSequence.new({
+ColorSequenceKeypoint.new(0, cur.Accent),
+ColorSequenceKeypoint.new(0.5, cur.AccentSecondary),
+ColorSequenceKeypoint.new(1, cur.Accent),
+})
+end)
+local orbLayer = Services.Create("Frame", {
+Name = "AmbientOrbs",
+Size = UDim2.fromScale(1, 1),
+BackgroundTransparency = 1,
+ZIndex = 10,
+Parent = main,
+})
+local orb1 = Services.Create("Frame", {
+AnchorPoint = Vector2.new(0.5, 0.5),
+Position = UDim2.fromScale(0.18, 0.22),
+Size = UDim2.fromOffset(290, 290),
+BackgroundColor3 = themeMgr.Current.Accent,
+BackgroundTransparency = 0.93,
+BorderSizePixel = 0,
+ZIndex = 10,
+Parent = orbLayer,
+}, { Services.Corner(999) })
+local orb2 = Services.Create("Frame", {
+AnchorPoint = Vector2.new(0.5, 0.5),
+Position = UDim2.fromScale(0.84, 0.78),
+Size = UDim2.fromOffset(260, 260),
+BackgroundColor3 = themeMgr.Current.AccentSecondary,
+BackgroundTransparency = 0.94,
+BorderSizePixel = 0,
+ZIndex = 10,
+Parent = orbLayer,
+}, { Services.Corner(999) })
+themeMgr:Bind(orb1, "BackgroundColor3", "Accent")
+themeMgr:Bind(orb2, "BackgroundColor3", "AccentSecondary")
+local ambientEnabled = options.AmbientGlow ~= false
+local orbTime = 0
+if RunService and RunService.RenderStepped then
+maid:Connect(RunService.RenderStepped, function(dt)
+if not windowVisible or minimized or not ambientEnabled then
+return
+end
+orbTime += dt * 0.45
+orb1.Position = UDim2.fromScale(0.18 + math.sin(orbTime) * 0.05, 0.22 + math.cos(orbTime * 0.8) * 0.05)
+orb2.Position = UDim2.fromScale(0.82 + math.cos(orbTime * 0.9) * 0.05, 0.76 + math.sin(orbTime * 0.7) * 0.05)
+end)
+end
+local topbarH = 50
+local topbar = Services.Create("Frame", {
+Name = "Topbar",
+Size = UDim2.new(1, 0, 0, topbarH),
+BackgroundColor3 = themeMgr.Current.Topbar,
+BackgroundTransparency = 0.28,
+BorderSizePixel = 0,
+ZIndex = 15,
+Parent = main,
+})
+themeMgr:Bind(topbar, "BackgroundColor3", "Topbar")
+local topbarSep = Services.Create("Frame", {
+AnchorPoint = Vector2.new(0, 1),
+Position = UDim2.fromScale(0, 1),
+Size = UDim2.new(1, 0, 0, 1),
+BackgroundColor3 = themeMgr.Current.Border,
+BackgroundTransparency = 0.91,
+BorderSizePixel = 0,
+ZIndex = 16,
+Parent = topbar,
+})
+themeMgr:Bind(topbarSep, "BackgroundColor3", "Border")
+local brand = Services.Create("Frame", {
+BackgroundTransparency = 1,
+Position = UDim2.fromOffset(14, 0),
+Size = UDim2.new(0, 260, 1, 0),
+ZIndex = 16,
+Parent = topbar,
+}, {
+Services.ListLayout(10, Enum.FillDirection.Horizontal, Enum.HorizontalAlignment.Left, Enum.VerticalAlignment.Center),
+})
+local logoBox = Services.Create("Frame", {
+BackgroundColor3 = themeMgr.Current.SurfaceElevated,
+Size = UDim2.fromOffset(30, 30),
+LayoutOrder = 1,
+ZIndex = 17,
+Parent = brand,
+}, {
+Services.Corner(8),
+})
+themeMgr:Bind(logoBox, "BackgroundColor3", "SurfaceElevated")
+local logoStroke = Services.Stroke(themeMgr.Current.Accent, 1, 0.62)
+logoStroke.Parent = logoBox
+themeMgr:Bind(logoStroke, "Color", "Accent")
+local _, logoOuter = Icons.BuildLogo(logoBox, themeMgr.Current.Accent, themeMgr.Current.AccentSecondary, 18)
+themeMgr:Bind(logoOuter, "BackgroundColor3", "Accent")
+local titleWrap = Services.Create("Frame", {
+BackgroundTransparency = 1,
+Size = UDim2.fromOffset(0, 24),
+AutomaticSize = Enum.AutomaticSize.X,
+LayoutOrder = 2,
+ZIndex = 17,
+Parent = brand,
+}, {
+Services.ListLayout(8, Enum.FillDirection.Horizontal, Enum.HorizontalAlignment.Left, Enum.VerticalAlignment.Center),
+})
+local winTitle = Services.Create("TextLabel", {
+BackgroundTransparency = 1,
+Size = UDim2.fromOffset(0, 22),
+AutomaticSize = Enum.AutomaticSize.X,
+Font = Enum.Font.GothamBold,
+Text = titleText,
+TextSize = 15,
+TextColor3 = themeMgr.Current.Text,
+ZIndex = 17,
+Parent = titleWrap,
+})
+themeMgr:Bind(winTitle, "TextColor3", "Text")
+local subPill = Services.Create("TextLabel", {
+BackgroundColor3 = themeMgr.Current.Accent,
+BackgroundTransparency = 0.84,
+Size = UDim2.fromOffset(0, 18),
+AutomaticSize = Enum.AutomaticSize.X,
+Font = Enum.Font.GothamBold,
+Text = subtitleText,
+TextSize = 10,
+TextColor3 = themeMgr.Current.Accent,
+ZIndex = 17,
+Parent = titleWrap,
+}, {
+Services.Corner(6),
+Services.Padding(0, 7, 0, 7),
+})
+themeMgr:Bind(subPill, "BackgroundColor3", "Accent")
+themeMgr:Bind(subPill, "TextColor3", "Accent")
+local controls = Services.Create("Frame", {
+BackgroundTransparency = 1,
+AnchorPoint = Vector2.new(1, 0.5),
+Position = UDim2.new(1, -12, 0.5, 0),
+Size = UDim2.fromOffset(240, 30),
+ZIndex = 17,
+Parent = topbar,
+}, {
+Services.ListLayout(8, Enum.FillDirection.Horizontal, Enum.HorizontalAlignment.Right, Enum.VerticalAlignment.Center),
+})
+local cmdTrigger = Services.Create("TextButton", {
+BackgroundColor3 = themeMgr.Current.Surface,
+BackgroundTransparency = 0.15,
+Size = UDim2.fromOffset(122, 28),
+Text = "",
+AutoButtonColor = false,
+LayoutOrder = 1,
+ZIndex = 17,
+Parent = controls,
+}, {
+Services.Corner(8),
+})
+themeMgr:Bind(cmdTrigger, "BackgroundColor3", "Surface")
+Services.Stroke(themeMgr.Current.Border, 1, 0.88).Parent = cmdTrigger
+local cmdIconBox = Services.Create("Frame", {
+BackgroundTransparency = 1,
+AnchorPoint = Vector2.new(0, 0.5),
+Position = UDim2.new(0, 9, 0.5, 0),
+Size = UDim2.fromOffset(13, 13),
+ZIndex = 18,
+Parent = cmdTrigger,
+})
+Icons.BuildSearch(cmdIconBox, themeMgr.Current.TextDim, 11)
+local cmdText = Services.Create("TextLabel", {
+BackgroundTransparency = 1,
+Position = UDim2.fromOffset(28, 0),
+Size = UDim2.new(1, -64, 1, 0),
+Font = Enum.Font.GothamMedium,
+Text = "Search",
+TextSize = 11,
+TextColor3 = themeMgr.Current.TextDim,
+TextXAlignment = Enum.TextXAlignment.Left,
+ZIndex = 18,
+Parent = cmdTrigger,
+})
+themeMgr:Bind(cmdText, "TextColor3", "TextDim")
+local kbdHint = Services.Create("TextLabel", {
+AnchorPoint = Vector2.new(1, 0.5),
+Position = UDim2.new(1, -6, 0.5, 0),
+Size = UDim2.fromOffset(30, 17),
+BackgroundColor3 = themeMgr.Current.Input,
+Font = Enum.Font.GothamBold,
+Text = "⌘K",
+TextSize = 9,
+TextColor3 = themeMgr.Current.TextMuted,
+ZIndex = 18,
+Parent = cmdTrigger,
+}, { Services.Corner(5) })
+themeMgr:Bind(kbdHint, "BackgroundColor3", "Input")
+themeMgr:Bind(kbdHint, "TextColor3", "TextMuted")
+local minBtn = Services.Create("TextButton", {
+BackgroundColor3 = themeMgr.Current.Surface,
+BackgroundTransparency = 0.25,
+Size = UDim2.fromOffset(28, 28),
+Text = "",
+AutoButtonColor = false,
+LayoutOrder = 2,
+ZIndex = 17,
+Parent = controls,
+}, {
+Services.Corner(8),
+})
+themeMgr:Bind(minBtn, "BackgroundColor3", "Surface")
+Services.Stroke(themeMgr.Current.Border, 1, 0.89).Parent = minBtn
+local _, minBars = Icons.BuildMinimize(minBtn, themeMgr.Current.TextMuted, 11)
+for _, b in ipairs(minBars) do
+themeMgr:Bind(b, "BackgroundColor3", "TextMuted")
+end
+local closeBtn = Services.Create("TextButton", {
+BackgroundColor3 = themeMgr.Current.Surface,
+BackgroundTransparency = 0.25,
+Size = UDim2.fromOffset(28, 28),
+Text = "",
+AutoButtonColor = false,
+LayoutOrder = 3,
+ZIndex = 17,
+Parent = controls,
+}, {
+Services.Corner(8),
+})
+themeMgr:Bind(closeBtn, "BackgroundColor3", "Surface")
+Services.Stroke(themeMgr.Current.Border, 1, 0.89).Parent = closeBtn
+local _, closeArms = Icons.BuildClose(closeBtn, themeMgr.Current.TextMuted, 11)
+for _, a in ipairs(closeArms) do
+themeMgr:Bind(a, "BackgroundColor3", "TextMuted")
+end
+closeBtn.MouseEnter:Connect(function()
+Animation.Tween(closeBtn, { BackgroundColor3 = themeMgr.Current.Danger, BackgroundTransparency = 0.15 }, "Fast")
+for _, a in ipairs(closeArms) do
+Animation.Tween(a, { BackgroundColor3 = Color3.fromRGB(255, 255, 255) }, "Fast")
+end
+end)
+closeBtn.MouseLeave:Connect(function()
+Animation.Tween(closeBtn, { BackgroundColor3 = themeMgr.Current.Surface, BackgroundTransparency = 0.25 }, "Fast")
+for _, a in ipairs(closeArms) do
+Animation.Tween(a, { BackgroundColor3 = themeMgr.Current.TextMuted }, "Fast")
+end
+end)
+local sidebarW = 190
+local sidebar = Services.Create("Frame", {
+Name = "Sidebar",
+Position = UDim2.fromOffset(0, topbarH),
+Size = UDim2.new(0, sidebarW, 1, -topbarH),
+BackgroundColor3 = themeMgr.Current.Sidebar,
+BackgroundTransparency = 0.22,
+BorderSizePixel = 0,
+ZIndex = 12,
+Parent = main,
+})
+themeMgr:Bind(sidebar, "BackgroundColor3", "Sidebar")
+local sidebarSep = Services.Create("Frame", {
+AnchorPoint = Vector2.new(1, 0),
+Position = UDim2.fromScale(1, 0),
+Size = UDim2.new(0, 1, 1, 0),
+BackgroundColor3 = themeMgr.Current.Border,
+BackgroundTransparency = 0.91,
+BorderSizePixel = 0,
+ZIndex = 13,
+Parent = sidebar,
+})
+themeMgr:Bind(sidebarSep, "BackgroundColor3", "Border")
+local sidebarCollapsed = false
+local categories = {}
+local railBtn = Services.Create("TextButton", {
+Name = "RailToggle",
+AnchorPoint = Vector2.new(1, 0),
+Position = UDim2.new(1, -10, 0, 8),
+Size = UDim2.fromOffset(24, 22),
+BackgroundColor3 = themeMgr.Current.Surface,
+BackgroundTransparency = 0.25,
+Font = Enum.Font.GothamBold,
+Text = "«",
+TextSize = 13,
+TextColor3 = themeMgr.Current.TextDim,
+AutoButtonColor = false,
+ZIndex = 16,
+Parent = sidebar,
+}, {
+Services.Corner(6),
+})
+themeMgr:Bind(railBtn, "BackgroundColor3", "Surface")
+themeMgr:Bind(railBtn, "TextColor3", "TextDim")
+tooltipMgr:Attach(railBtn, function()
+return sidebarCollapsed and "Expand sidebar" or "Collapse sidebar"
+end)
+local tabScroll = Services.Create("ScrollingFrame", {
+Name = "TabList",
+BackgroundTransparency = 1,
+Position = UDim2.fromOffset(0, 34),
+Size = UDim2.new(1, 0, 1, -96),
+ScrollBarThickness = 2,
+ScrollBarImageColor3 = themeMgr.Current.Accent,
+BorderSizePixel = 0,
+CanvasSize = UDim2.fromOffset(0, 0),
+AutomaticCanvasSize = Enum.AutomaticSize.Y,
+ZIndex = 13,
+Parent = sidebar,
+}, {
+Services.Padding(2, 10, 10, 10),
+Services.ListLayout(4, Enum.FillDirection.Vertical),
+})
+themeMgr:Bind(tabScroll, "ScrollBarImageColor3", "Accent")
+local activeBar = Services.Create("Frame", {
+Name = "ActiveTabBar",
+Position = UDim2.fromOffset(4, 18),
+Size = UDim2.fromOffset(3, 20),
+BackgroundColor3 = themeMgr.Current.Accent,
+BorderSizePixel = 0,
+Visible = false,
+ZIndex = 15,
+Parent = sidebar,
+}, {
+Services.Corner(99),
+})
+themeMgr:Bind(activeBar, "BackgroundColor3", "Accent")
+local activeBarSpring = Animation.Spring.new(18, 360, 28, function(y)
+activeBar.Position = UDim2.fromOffset(4, math.floor(y + 0.5))
+end)
+maid:Give(activeBarSpring)
+local lp = Services.GetLocalPlayer()
+local profileCard = Services.Create("Frame", {
+Name = "ProfileCard",
+AnchorPoint = Vector2.new(0, 1),
+Position = UDim2.new(0, 10, 1, -10),
+Size = UDim2.new(1, -20, 0, 48),
+BackgroundColor3 = themeMgr.Current.Surface,
+BackgroundTransparency = 0.2,
+BorderSizePixel = 0,
+ZIndex = 14,
+Parent = sidebar,
+}, {
+Services.Corner(10),
+})
+themeMgr:Bind(profileCard, "BackgroundColor3", "Surface")
+Services.Stroke(themeMgr.Current.Border, 1, 0.90).Parent = profileCard
+local avatar = Services.Create("ImageLabel", {
+AnchorPoint = Vector2.new(0, 0.5),
+Position = UDim2.new(0, 8, 0.5, 0),
+Size = UDim2.fromOffset(32, 32),
+BackgroundColor3 = themeMgr.Current.SurfaceElevated,
+BorderSizePixel = 0,
+Image = "",
+ZIndex = 15,
+Parent = profileCard,
+}, {
+Services.Corner(99),
+})
+Services.Stroke(themeMgr.Current.Accent, 1, 0.55).Parent = avatar
+Services.Create("Frame", {
+AnchorPoint = Vector2.new(1, 1),
+Position = UDim2.new(1, 1, 1, 1),
+Size = UDim2.fromOffset(9, 9),
+BackgroundColor3 = themeMgr.Current.Success,
+BorderSizePixel = 0,
+ZIndex = 16,
+Parent = avatar,
+}, {
+Services.Corner(99),
+})
+if lp and Services.Players then
+task.spawn(function()
+local ok, thumb = pcall(function()
+return Services.Players:GetUserThumbnailAsync(lp.UserId, Enum.ThumbnailType.HeadShot, Enum.ThumbnailSize.Size100x100)
+end)
+if ok and thumb and avatar and avatar.Parent then
+avatar.Image = thumb
+end
+end)
+end
+local pName = Services.Create("TextLabel", {
+BackgroundTransparency = 1,
+Position = UDim2.fromOffset(48, 8),
+Size = UDim2.new(1, -54, 0, 16),
+Font = Enum.Font.GothamBold,
+Text = lp and lp.DisplayName or "Akyris User",
+TextSize = 12,
+TextColor3 = themeMgr.Current.Text,
+TextXAlignment = Enum.TextXAlignment.Left,
+TextTruncate = Enum.TextTruncate.AtEnd,
+ZIndex = 15,
+Parent = profileCard,
+})
+themeMgr:Bind(pName, "TextColor3", "Text")
+local pHandle = Services.Create("TextLabel", {
+BackgroundTransparency = 1,
+Position = UDim2.fromOffset(48, 25),
+Size = UDim2.new(1, -54, 0, 14),
+Font = Enum.Font.Gotham,
+Text = lp and ("@" .. lp.Name) or "Akyris Hub Internal",
+TextSize = 10,
+TextColor3 = themeMgr.Current.TextDim,
+TextXAlignment = Enum.TextXAlignment.Left,
+TextTruncate = Enum.TextTruncate.AtEnd,
+ZIndex = 15,
+Parent = profileCard,
+})
+themeMgr:Bind(pHandle, "TextColor3", "TextDim")
+local contentHost = Services.Create("Frame", {
+Name = "ContentHost",
+Position = UDim2.fromOffset(sidebarW, topbarH),
+Size = UDim2.new(1, -sidebarW, 1, -topbarH),
+BackgroundTransparency = 1,
+ClipsDescendants = true,
+ZIndex = 12,
+Parent = main,
+})
+local railSpring = Animation.Spring.new(sidebarW, 340, 30, function(w)
+local wi = math.floor(w + 0.5)
+sidebar.Size = UDim2.new(0, wi, 1, -topbarH)
+contentHost.Position = UDim2.fromOffset(wi, topbarH)
+contentHost.Size = UDim2.new(1, -wi, 1, -topbarH)
+end)
+maid:Give(railSpring)
+local function applySidebarCollapsed(collapsed)
+sidebarCollapsed = collapsed == true
+railBtn.Text = sidebarCollapsed and "»" or "«"
+railSpring:SetTarget(sidebarCollapsed and 58 or sidebarW)
+for _, cat in ipairs(categories) do
+cat.Visible = not sidebarCollapsed
+end
+for _, tb in ipairs(tabs) do
+tb._title.Visible = not sidebarCollapsed
+if tb._hasBadge then
+tb._badge.Visible = not sidebarCollapsed
+end
+end
+pName.Visible = not sidebarCollapsed
+pHandle.Visible = not sidebarCollapsed
+profileCard.Size = sidebarCollapsed and UDim2.new(1, -12, 0, 48) or UDim2.new(1, -20, 0, 48)
+profileCard.Position = sidebarCollapsed and UDim2.new(0, 6, 1, -10) or UDim2.new(0, 10, 1, -10)
+end
+railBtn.MouseButton1Click:Connect(function()
+applySidebarCollapsed(not sidebarCollapsed)
+end)
+local resizeGrip = Services.Create("TextButton", {
+Name = "ResizeGrip",
+AnchorPoint = Vector2.new(1, 1),
+Position = UDim2.new(1, -2, 1, -2),
+Size = UDim2.fromOffset(18, 18),
+BackgroundTransparency = 1,
+Text = "",
+AutoButtonColor = false,
+ZIndex = 30,
+Parent = main,
+})
+Services.Create("Frame", {
+AnchorPoint = Vector2.new(1, 1),
+Position = UDim2.new(1, -4, 1, -4),
+Size = UDim2.fromOffset(10, 2),
+Rotation = -45,
+BackgroundColor3 = themeMgr.Current.TextDim,
+BackgroundTransparency = 0.45,
+BorderSizePixel = 0,
+ZIndex = 31,
+Parent = resizeGrip,
+}, { Services.Corner(2) })
+Services.Create("Frame", {
+AnchorPoint = Vector2.new(1, 1),
+Position = UDim2.new(1, -3, 1, -7),
+Size = UDim2.fromOffset(5, 2),
+Rotation = -45,
+BackgroundColor3 = themeMgr.Current.TextDim,
+BackgroundTransparency = 0.45,
+BorderSizePixel = 0,
+ZIndex = 31,
+Parent = resizeGrip,
+}, { Services.Corner(2) })
+local dragCtrl = DragResize.MakeDraggable(shell, topbar, { Clamp = true, Smooth = true }, maid)
+DragResize.MakeResizable(shell, resizeGrip, {
+MinSize = Vector2.new(540, 360),
+MaxSize = Vector2.new(1160, 780),
+}, maid)
+local miniPill = Services.Create("TextButton", {
+Name = "AkyrisMiniPill",
+AnchorPoint = Vector2.new(0, 0),
+Position = UDim2.fromOffset(24, 90),
+Size = UDim2.fromOffset(0, 40),
+AutomaticSize = Enum.AutomaticSize.X,
+BackgroundColor3 = themeMgr.Current.Background,
+BackgroundTransparency = 0.08,
+Text = "",
+AutoButtonColor = false,
+Visible = false,
+ZIndex = 800,
+Parent = screenGui,
+}, {
+Services.Corner(99),
+Services.Padding(0, 14, 0, 10),
+Services.ListLayout(8, Enum.FillDirection.Horizontal, Enum.HorizontalAlignment.Left, Enum.VerticalAlignment.Center),
+})
+themeMgr:Bind(miniPill, "BackgroundColor3", "Background")
+local miniStroke = Services.Stroke(themeMgr.Current.Accent, 1, 0.35)
+miniStroke.Parent = miniPill
+themeMgr:Bind(miniStroke, "Color", "Accent")
+local miniLogoWrap = Services.Create("Frame", {
+BackgroundTransparency = 1,
+Size = UDim2.fromOffset(22, 22),
+LayoutOrder = 1,
+ZIndex = 801,
+Parent = miniPill,
+})
+Icons.BuildLogo(miniLogoWrap, themeMgr.Current.Accent, themeMgr.Current.AccentSecondary, 18)
+local miniText = Services.Create("TextLabel", {
+BackgroundTransparency = 1,
+Size = UDim2.fromOffset(0, 20),
+AutomaticSize = Enum.AutomaticSize.X,
+Font = Enum.Font.GothamBold,
+Text = titleText,
+TextSize = 13,
+TextColor3 = themeMgr.Current.Text,
+LayoutOrder = 2,
+ZIndex = 801,
+Parent = miniPill,
+})
+themeMgr:Bind(miniText, "TextColor3", "Text")
+local miniDragged = false
+DragResize.MakeDraggable(miniPill, miniPill, {
+Clamp = true,
+Smooth = true,
+OnDragStart = function() miniDragged = false end,
+OnDragEnd = function() end,
+}, maid)
+local miniDownPos = nil
+miniPill.InputBegan:Connect(function(inp)
+if inp.UserInputType == Enum.UserInputType.MouseButton1 or inp.UserInputType == Enum.UserInputType.Touch then
+miniDownPos = inp.Position
+end
+end)
+miniPill.InputEnded:Connect(function(inp)
+if miniDownPos and (inp.UserInputType == Enum.UserInputType.MouseButton1 or inp.UserInputType == Enum.UserInputType.Touch) then
+miniDragged = (inp.Position - miniDownPos).Magnitude > 6
+miniDownPos = nil
+end
+end)
+local watermarkVisible = options.Watermark == true
+local watermark = Services.Create("Frame", {
+Name = "AkyrisWatermark",
+Position = UDim2.fromOffset(20, 18),
+Size = UDim2.fromOffset(0, 32),
+AutomaticSize = Enum.AutomaticSize.X,
+BackgroundColor3 = themeMgr.Current.Background,
+BackgroundTransparency = 0.14,
+BorderSizePixel = 0,
+Visible = watermarkVisible,
+ZIndex = 750,
+Parent = screenGui,
+}, {
+Services.Corner(10),
+Services.Padding(0, 12, 0, 10),
+Services.ListLayout(8, Enum.FillDirection.Horizontal, Enum.HorizontalAlignment.Left, Enum.VerticalAlignment.Center),
+})
+themeMgr:Bind(watermark, "BackgroundColor3", "Background")
+local wmStroke = Services.Stroke(themeMgr.Current.Border, 1, 0.84)
+wmStroke.Parent = watermark
+themeMgr:Bind(wmStroke, "Color", "Border")
+local wmLogo = Services.Create("Frame", {
+BackgroundTransparency = 1,
+Size = UDim2.fromOffset(16, 16),
+LayoutOrder = 1,
+ZIndex = 751,
+Parent = watermark,
+})
+Icons.BuildLogo(wmLogo, themeMgr.Current.Accent, themeMgr.Current.AccentSecondary, 14)
+local wmLabel = Services.Create("TextLabel", {
+BackgroundTransparency = 1,
+Size = UDim2.fromOffset(0, 20),
+AutomaticSize = Enum.AutomaticSize.X,
+Font = Enum.Font.GothamSemibold,
+Text = titleText .. "  •  60 FPS  •  0 ms",
+TextSize = 11,
+TextColor3 = themeMgr.Current.Text,
+RichText = true,
+LayoutOrder = 2,
+ZIndex = 751,
+Parent = watermark,
+})
+themeMgr:Bind(wmLabel, "TextColor3", "Text")
+DragResize.MakeDraggable(watermark, watermark, { Clamp = true, Smooth = true }, maid)
+local frames = 0
+local fpsAcc = 0
+local currentFps = 60
+if RunService and RunService.RenderStepped then
+maid:Connect(RunService.RenderStepped, function(dt)
+if not watermarkVisible then
+return
+end
+frames += 1
+fpsAcc += dt
+if fpsAcc >= 0.5 then
+currentFps = math.floor(frames / fpsAcc + 0.5)
+frames = 0
+fpsAcc = 0
+local ping = 0
+if Services.Stats then
+pcall(function()
+ping = math.floor(Services.Stats.Network.ServerStatsItem["Data Ping"]:GetValue())
+end)
+end
+local clockStr = os.date and os.date("%H:%M") or ""
+wmLabel.Text = string.format(
+"<b>%s</b>  <font color='#8892b0'>•</font>  %d FPS  <font color='#8892b0'>•</font>  %d ms%s",
+titleText,
+currentFps,
+ping,
+clockStr ~= "" and ("  <font color='#8892b0'>•</font>  " .. clockStr) or ""
+)
+end
+end)
+end
+local paletteOpen = false
+local paletteOverlay = Services.Create("Frame", {
+Name = "CommandPalette",
+Size = UDim2.fromScale(1, 1),
+BackgroundColor3 = Color3.fromRGB(4, 6, 12),
+BackgroundTransparency = 0.45,
+Visible = false,
+ZIndex = 600,
+Parent = main,
+}, {
+Services.Corner(16),
+})
+local paletteCard = Services.Create("Frame", {
+AnchorPoint = Vector2.new(0.5, 0),
+Position = UDim2.new(0.5, 0, 0, 62),
+Size = UDim2.new(0, 440, 0, 320),
+BackgroundColor3 = themeMgr.Current.Surface,
+BackgroundTransparency = 0.03,
+BorderSizePixel = 0,
+ClipsDescendants = true,
+ZIndex = 601,
+Parent = paletteOverlay,
+}, {
+Services.Corner(14),
+})
+themeMgr:Bind(paletteCard, "BackgroundColor3", "Surface")
+Services.Stroke(themeMgr.Current.Accent, 1, 0.55).Parent = paletteCard
+local palSearchWrap = Services.Create("Frame", {
+Size = UDim2.new(1, 0, 0, 46),
+BackgroundTransparency = 1,
+ZIndex = 602,
+Parent = paletteCard,
+}, {
+Services.Padding(0, 14, 0, 14),
+})
+local palInput = Services.Create("TextBox", {
+BackgroundTransparency = 1,
+Size = UDim2.new(1, -24, 1, 0),
+Font = Enum.Font.GothamMedium,
+PlaceholderText = "Jump to any feature, toggle, slider, or tab...",
+PlaceholderColor3 = themeMgr.Current.TextDim,
+Text = "",
+TextSize = 13,
+TextColor3 = themeMgr.Current.Text,
+TextXAlignment = Enum.TextXAlignment.Left,
+ClearTextOnFocus = false,
+ZIndex = 603,
+Parent = palSearchWrap,
+})
+themeMgr:Bind(palInput, "TextColor3", "Text")
+Services.Create("Frame", {
+Position = UDim2.fromOffset(0, 46),
+Size = UDim2.new(1, 0, 0, 1),
+BackgroundColor3 = themeMgr.Current.Border,
+BackgroundTransparency = 0.88,
+BorderSizePixel = 0,
+ZIndex = 602,
+Parent = paletteCard,
+})
+local palList = Services.Create("ScrollingFrame", {
+BackgroundTransparency = 1,
+Position = UDim2.fromOffset(0, 50),
+Size = UDim2.new(1, 0, 1, -54),
+ScrollBarThickness = 2,
+ScrollBarImageColor3 = themeMgr.Current.Accent,
+BorderSizePixel = 0,
+CanvasSize = UDim2.fromOffset(0, 0),
+AutomaticCanvasSize = Enum.AutomaticSize.Y,
+ZIndex = 602,
+Parent = paletteCard,
+}, {
+Services.Padding(6, 10, 10, 10),
+Services.ListLayout(4, Enum.FillDirection.Vertical),
+})
+local selectTab
+local function closePalette()
+if not paletteOpen then
+return
+end
+paletteOpen = false
+Animation.Tween(paletteOverlay, { BackgroundTransparency = 1 }, 0.16)
+task.delay(0.16, function()
+if not paletteOpen then
+paletteOverlay.Visible = false
+end
+end)
+end
+local function renderPaletteResults(query)
+for _, child in ipairs(palList:GetChildren()) do
+if child:IsA("TextButton") then
+child:Destroy()
+end
+end
+local q = string.lower(Services.Trim(query or ""))
+local shown = 0
+local t = themeMgr.Current
+for _, entry in ipairs(searchIndex) do
+local haystack = string.lower(entry.Name .. " " .. entry.Description .. " " .. entry.Section .. " " .. (entry.Tab and entry.Tab.Name or ""))
+if q == "" or haystack:find(q, 1, true) then
+shown += 1
+if shown > 24 then
+break
+end
+local row = Services.Create("TextButton", {
+BackgroundColor3 = t.SurfaceElevated,
+BackgroundTransparency = 0.35,
+Size = UDim2.new(1, 0, 0, 42),
+Text = "",
+AutoButtonColor = false,
+LayoutOrder = shown,
+ZIndex = 603,
+Parent = palList,
+}, {
+Services.Corner(9),
+Services.Padding(0, 12, 0, 12),
+})
+Services.Create("TextLabel", {
+BackgroundTransparency = 1,
+Position = UDim2.fromOffset(0, 5),
+Size = UDim2.new(1, -90, 0, 16),
+Font = Enum.Font.GothamSemibold,
+Text = entry.Name,
+TextSize = 12,
+TextColor3 = t.Text,
+TextXAlignment = Enum.TextXAlignment.Left,
+TextTruncate = Enum.TextTruncate.AtEnd,
+ZIndex = 604,
+Parent = row,
+})
+Services.Create("TextLabel", {
+BackgroundTransparency = 1,
+Position = UDim2.fromOffset(0, 22),
+Size = UDim2.new(1, -90, 0, 14),
+Font = Enum.Font.Gotham,
+Text = entry.Section ~= "" and entry.Section or entry.Description,
+TextSize = 10,
+TextColor3 = t.TextDim,
+TextXAlignment = Enum.TextXAlignment.Left,
+TextTruncate = Enum.TextTruncate.AtEnd,
+ZIndex = 604,
+Parent = row,
+})
+Services.Create("TextLabel", {
+AnchorPoint = Vector2.new(1, 0.5),
+Position = UDim2.fromScale(1, 0.5),
+Size = UDim2.fromOffset(0, 19),
+AutomaticSize = Enum.AutomaticSize.X,
+BackgroundColor3 = t.Accent,
+BackgroundTransparency = 0.84,
+Font = Enum.Font.GothamBold,
+Text = entry.Tab and entry.Tab.Name or "Tab",
+TextSize = 10,
+TextColor3 = t.Accent,
+ZIndex = 604,
+Parent = row,
+}, {
+Services.Corner(6),
+Services.Padding(0, 7, 0, 7),
+})
+row.MouseEnter:Connect(function()
+Animation.Tween(row, { BackgroundTransparency = 0, BackgroundColor3 = t.SurfaceHover }, "Fast")
+end)
+row.MouseLeave:Connect(function()
+Animation.Tween(row, { BackgroundTransparency = 0.35, BackgroundColor3 = t.SurfaceElevated }, "Fast")
+end)
+row.MouseButton1Click:Connect(function()
+closePalette()
+if entry.Tab and selectTab then
+selectTab(entry.Tab)
+end
+if entry.Frame then
+task.delay(0.14, function()
+local page = entry.Tab and entry.Tab._page
+if page and entry.Frame.AbsolutePosition and page.AbsolutePosition then
+local targetY = math.max(0, page.CanvasPosition.Y + (entry.Frame.AbsolutePosition.Y - page.AbsolutePosition.Y) - 80)
+Animation.Tween(page, { CanvasPosition = Vector2.new(0, targetY) }, 0.30, Enum.EasingStyle.Quint, Enum.EasingDirection.Out)
+end
+task.delay(0.10, function()
+Animation.PulseHighlight(entry.Frame, themeMgr.Current.Accent)
+end)
+end)
+end
+end)
+end
+end
+end
+local function openPalette()
+paletteOpen = true
+paletteOverlay.Visible = true
+paletteOverlay.BackgroundTransparency = 1
+Animation.Tween(paletteOverlay, { BackgroundTransparency = 0.45 }, "Fast")
+palInput.Text = ""
+renderPaletteResults("")
+task.defer(function()
+if palInput and palInput.Parent then
+palInput:CaptureFocus()
+end
+end)
+end
+palInput:GetPropertyChangedSignal("Text"):Connect(function()
+if paletteOpen then
+renderPaletteResults(palInput.Text)
+end
+end)
+cmdTrigger.MouseButton1Click:Connect(openPalette)
+paletteOverlay.InputBegan:Connect(function(inp)
+if inp.UserInputType == Enum.UserInputType.MouseButton1 then
+local p = inp.Position
+local ap = paletteCard.AbsolutePosition
+local as = paletteCard.AbsoluteSize
+if p.X < ap.X or p.X > ap.X + as.X or p.Y < ap.Y or p.Y > ap.Y + as.Y then
+closePalette()
+end
+end
+end)
+local function setBlur(active)
+if blurEffect and blurEffect.Parent then
+Animation.Tween(blurEffect, { Size = active and 10 or 0 }, 0.32, Enum.EasingStyle.Quint, Enum.EasingDirection.Out)
+end
+end
+function Window:SetVisible(state)
+windowVisible = state == true
+if windowVisible then
+minimized = false
+miniPill.Visible = false
+shell.Visible = true
+Animation.Tween(windowScale, { Scale = userScale }, 0.30, Enum.EasingStyle.Back, Enum.EasingDirection.Out)
+setBlur(true)
+else
+closePalette()
+Animation.Tween(windowScale, { Scale = userScale * 0.90 }, 0.20, Enum.EasingStyle.Quart, Enum.EasingDirection.In)
+setBlur(false)
+task.delay(0.20, function()
+if not windowVisible then
+shell.Visible = false
+end
+end)
+end
+end
+function Window:Minimize()
+minimized = true
+windowVisible = false
+closePalette()
+setBlur(false)
+Animation.Tween(windowScale, { Scale = userScale * 0.88 }, 0.18, Enum.EasingStyle.Quart, Enum.EasingDirection.In)
+task.delay(0.18, function()
+if minimized then
+shell.Visible = false
+miniPill.Visible = true
+end
+end)
+end
+function Window:Restore()
+self:SetVisible(true)
+end
+function Window:Toggle()
+self:SetVisible(not windowVisible)
+end
+function Window:SetScale(scale)
+userScale = Services.Clamp(tonumber(scale) or 1, 0.72, 1.35)
+if windowVisible then
+Animation.Tween(windowScale, { Scale = userScale }, 0.2)
+end
+end
+function Window:SetWatermark(visible)
+watermarkVisible = visible == true
+watermark.Visible = watermarkVisible
+end
+function Window:SetAmbientGlow(enabled)
+ambientEnabled = enabled == true
+orbLayer.Visible = ambientEnabled
+end
+function Window:SetKeybindHUD(visible)
+keybindHUD:SetVisible(visible == true)
+end
+function Window:SetSidebarCollapsed(collapsed)
+applySidebarCollapsed(collapsed == true)
+end
+function Window:Notify(opts)
+return notifyMgr:Push(opts)
+end
+function Window:Dialog(opts)
+opts = opts or {}
+local t = themeMgr.Current
+local dOverlay = Services.Create("Frame", {
+Size = UDim2.fromScale(1, 1),
+BackgroundColor3 = Color3.fromRGB(0, 0, 0),
+BackgroundTransparency = 1,
+ZIndex = 700,
+Parent = main,
+}, {
+Services.Corner(16),
+})
+Animation.Tween(dOverlay, { BackgroundTransparency = 0.45 }, "Fast")
+local dCard = Services.Create("Frame", {
+AnchorPoint = Vector2.new(0.5, 0.5),
+Position = UDim2.fromScale(0.5, 0.5),
+Size = UDim2.fromOffset(360, 0),
+AutomaticSize = Enum.AutomaticSize.Y,
+BackgroundColor3 = t.Surface,
+BorderSizePixel = 0,
+ZIndex = 701,
+Parent = dOverlay,
+}, {
+Services.Corner(14),
+Services.Padding(20, 20, 18, 20),
+Services.ListLayout(12, Enum.FillDirection.Vertical),
+})
+Services.Stroke(t.Border, 1, 0.80).Parent = dCard
+local dScale = Services.Create("UIScale", { Scale = 0.90, Parent = dCard })
+Animation.Tween(dScale, { Scale = 1 }, 0.26, Enum.EasingStyle.Back, Enum.EasingDirection.Out)
+Services.Create("TextLabel", {
+BackgroundTransparency = 1,
+Size = UDim2.new(1, 0, 0, 20),
+Font = Enum.Font.GothamBold,
+Text = tostring(opts.Title or "Confirm"),
+TextSize = 16,
+TextColor3 = t.Text,
+TextXAlignment = Enum.TextXAlignment.Left,
+LayoutOrder = 1,
+ZIndex = 702,
+Parent = dCard,
+})
+Services.Create("TextLabel", {
+BackgroundTransparency = 1,
+Size = UDim2.new(1, 0, 0, 0),
+AutomaticSize = Enum.AutomaticSize.Y,
+Font = Enum.Font.Gotham,
+Text = tostring(opts.Content or ""),
+TextSize = 12,
+TextColor3 = t.TextMuted,
+TextXAlignment = Enum.TextXAlignment.Left,
+TextWrapped = true,
+RichText = true,
+LayoutOrder = 2,
+ZIndex = 702,
+Parent = dCard,
+})
+local btnRow = Services.Create("Frame", {
+BackgroundTransparency = 1,
+Size = UDim2.new(1, 0, 0, 34),
+LayoutOrder = 3,
+ZIndex = 702,
+Parent = dCard,
+}, {
+Services.ListLayout(8, Enum.FillDirection.Horizontal, Enum.HorizontalAlignment.Right, Enum.VerticalAlignment.Center),
+})
+local function closeDialog()
+Animation.Tween(dScale, { Scale = 0.92 }, 0.16)
+Animation.Tween(dOverlay, { BackgroundTransparency = 1 }, 0.18)
+task.delay(0.18, function()
+if dOverlay and dOverlay.Parent then
+dOverlay:Destroy()
+end
+end)
+end
+local buttons = opts.Buttons or {
+{ Text = "OK", Style = "primary" },
+}
+for i, bDef in ipairs(buttons) do
+local st = string.lower(tostring(bDef.Style or "default"))
+local bg = st == "primary" and t.Accent or (st == "danger" and t.Danger or t.SurfaceElevated)
+local btn = Services.Create("TextButton", {
+BackgroundColor3 = bg,
+Size = UDim2.fromOffset(0, 32),
+AutomaticSize = Enum.AutomaticSize.X,
+Font = Enum.Font.GothamSemibold,
+Text = tostring(bDef.Text or "Button"),
+TextSize = 12,
+TextColor3 = st == "default" and t.Text or Color3.fromRGB(255, 255, 255),
+AutoButtonColor = false,
+LayoutOrder = i,
+ZIndex = 703,
+Parent = btnRow,
+}, {
+Services.Corner(8),
+Services.Padding(0, 14, 0, 14),
+})
+btn.MouseButton1Click:Connect(function()
+closeDialog()
+Services.SpawnCallback(bDef.Callback, onCallbackError)
+end)
+end
+end
+minBtn.MouseButton1Click:Connect(function()
+Window:Minimize()
+end)
+miniPill.MouseButton1Click:Connect(function()
+if not miniDragged then
+Window:Restore()
+end
+end)
+closeBtn.MouseButton1Click:Connect(function()
+Window:Minimize()
+end)
+maid:Connect(UIS.InputBegan, function(input, gameProcessed)
+if input.KeyCode == Enum.KeyCode.Escape and paletteOpen then
+closePalette()
+return
+end
+if input.KeyCode == Enum.KeyCode.K and (UIS:IsKeyDown(Enum.KeyCode.LeftControl) or UIS:IsKeyDown(Enum.KeyCode.RightControl)) then
+if windowVisible then
+if paletteOpen then
+closePalette()
+else
+openPalette()
+end
+end
+return
+end
+if not gameProcessed and toggleKey ~= Enum.KeyCode.None and input.KeyCode == toggleKey then
+Window:Toggle()
+end
+end)
+local navOrder = 0
+local function nextNavOrder()
+navOrder += 1
+return navOrder
+end
+function Window:AddCategory(text)
+local lbl = Services.Create("TextLabel", {
+BackgroundTransparency = 1,
+Size = UDim2.new(1, 0, 0, 22),
+Font = Enum.Font.GothamBold,
+Text = string.upper(tostring(text or "")),
+TextSize = 10,
+TextColor3 = themeMgr.Current.TextDim,
+TextXAlignment = Enum.TextXAlignment.Left,
+LayoutOrder = nextNavOrder(),
+ZIndex = 14,
+Parent = tabScroll,
+}, {
+Services.Padding(6, 0, 0, 8),
+})
+themeMgr:Bind(lbl, "TextColor3", "TextDim")
+table.insert(categories, lbl)
+return lbl
+end
+selectTab = function(targetTab)
+if activeTab == targetTab or not targetTab then
+return
+end
+local prev = activeTab
+activeTab = targetTab
+for _, tb in ipairs(tabs) do
+local isAct = tb == targetTab
+local t = themeMgr.Current
+Animation.Tween(tb._button, {
+BackgroundColor3 = isAct and t.Accent or t.Surface,
+BackgroundTransparency = isAct and 0.84 or 1,
+}, "Fast")
+Animation.Tween(tb._title, {
+TextColor3 = isAct and t.Text or t.TextMuted,
+}, "Fast")
+if tb._icon then
+if tb._icon:IsA("TextLabel") then
+Animation.Tween(tb._icon, { TextColor3 = isAct and t.Accent or t.TextDim }, "Fast")
+elseif tb._icon:IsA("ImageLabel") then
+Animation.Tween(tb._icon, { ImageColor3 = isAct and t.Accent or t.TextDim }, "Fast")
+end
+end
+end
+activeBar.Visible = true
+task.defer(function()
+if targetTab._button and targetTab._button.Parent then
+local relY = targetTab._button.AbsolutePosition.Y - sidebar.AbsolutePosition.Y + 8
+activeBarSpring:SetTarget(relY)
+end
+end)
+if prev then
+prev._page.Visible = false
+end
+targetTab._page.Visible = true
+targetTab._page.Position = UDim2.fromOffset(0, 12)
+Animation.Tween(targetTab._page, { Position = UDim2.fromOffset(0, 0) }, 0.26, Enum.EasingStyle.Exponential, Enum.EasingDirection.Out)
+end
+function Window:AddTab(tabOpts)
+if type(tabOpts) == "string" then
+tabOpts = { Name = tabOpts }
+end
+tabOpts = tabOpts or {}
+local tabName = tostring(tabOpts.Name or ("Tab " .. tostring(#tabs + 1)))
+local columns = tonumber(tabOpts.Columns) or 2
+if isMobile then
+columns = 1
+end
+local tabBtn = Services.Create("TextButton", {
+Name = "Tab_" .. tabName,
+BackgroundColor3 = themeMgr.Current.Accent,
+BackgroundTransparency = 1,
+BorderSizePixel = 0,
+Size = UDim2.new(1, 0, 0, 36),
+Text = "",
+AutoButtonColor = false,
+LayoutOrder = nextNavOrder(),
+ZIndex = 14,
+Parent = tabScroll,
+}, {
+Services.Corner(9),
+})
+local iconHolder = Services.Create("Frame", {
+BackgroundTransparency = 1,
+AnchorPoint = Vector2.new(0, 0.5),
+Position = UDim2.new(0, 10, 0.5, 0),
+Size = UDim2.fromOffset(18, 18),
+ZIndex = 15,
+Parent = tabBtn,
+})
+local tabIcon = Icons.Render(iconHolder, tabOpts.Icon or "diamond", themeMgr.Current.TextDim, 14, 15)
+local tabTitle = Services.Create("TextLabel", {
+BackgroundTransparency = 1,
+Position = UDim2.fromOffset(34, 0),
+Size = UDim2.new(1, -68, 1, 0),
+Font = Enum.Font.GothamSemibold,
+Text = tabName,
+TextSize = 13,
+TextColor3 = themeMgr.Current.TextMuted,
+TextXAlignment = Enum.TextXAlignment.Left,
+TextTruncate = Enum.TextTruncate.AtEnd,
+ZIndex = 15,
+Parent = tabBtn,
+})
+local badge = Services.Create("TextLabel", {
+AnchorPoint = Vector2.new(1, 0.5),
+Position = UDim2.new(1, -8, 0.5, 0),
+Size = UDim2.fromOffset(0, 17),
+AutomaticSize = Enum.AutomaticSize.X,
+BackgroundColor3 = themeMgr.Current.Accent,
+BackgroundTransparency = 0.80,
+Font = Enum.Font.GothamBold,
+Text = tabOpts.Badge and tostring(tabOpts.Badge) or "",
+TextSize = 9,
+TextColor3 = themeMgr.Current.Accent,
+Visible = tabOpts.Badge ~= nil,
+ZIndex = 15,
+Parent = tabBtn,
+}, {
+Services.Corner(99),
+Services.Padding(0, 6, 0, 6),
+})
+themeMgr:Bind(badge, "BackgroundColor3", "Accent")
+themeMgr:Bind(badge, "TextColor3", "Accent")
+local page = Services.Create("ScrollingFrame", {
+Name = "Page_" .. tabName,
+BackgroundTransparency = 1,
+Size = UDim2.fromScale(1, 1),
+ScrollBarThickness = 3,
+ScrollBarImageColor3 = themeMgr.Current.Accent,
+BorderSizePixel = 0,
+CanvasSize = UDim2.fromOffset(0, 0),
+AutomaticCanvasSize = Enum.AutomaticSize.Y,
+Visible = false,
+ZIndex = 13,
+Parent = contentHost,
+}, {
+Services.Padding(16, 16, 20, 16),
+})
+themeMgr:Bind(page, "ScrollBarImageColor3", "Accent")
+local headerH = 0
+if tabOpts.Title or tabOpts.Description then
+headerH = tabOpts.Description and 48 or 30
+local pHeader = Services.Create("Frame", {
+BackgroundTransparency = 1,
+Size = UDim2.new(1, 0, 0, headerH),
+ZIndex = 14,
+Parent = page,
+})
+local hTitle = Services.Create("TextLabel", {
+BackgroundTransparency = 1,
+Size = UDim2.new(1, 0, 0, 22),
+Font = Enum.Font.GothamBold,
+Text = tostring(tabOpts.Title or tabName),
+TextSize = 18,
+TextColor3 = themeMgr.Current.Text,
+TextXAlignment = Enum.TextXAlignment.Left,
+ZIndex = 14,
+Parent = pHeader,
+})
+themeMgr:Bind(hTitle, "TextColor3", "Text")
+if tabOpts.Description then
+local hDesc = Services.Create("TextLabel", {
+BackgroundTransparency = 1,
+Position = UDim2.fromOffset(0, 23),
+Size = UDim2.new(1, 0, 0, 16),
+Font = Enum.Font.Gotham,
+Text = tostring(tabOpts.Description),
+TextSize = 12,
+TextColor3 = themeMgr.Current.TextDim,
+TextXAlignment = Enum.TextXAlignment.Left,
+ZIndex = 14,
+Parent = pHeader,
+})
+themeMgr:Bind(hDesc, "TextColor3", "TextDim")
+end
+end
+local colsWrap = Services.Create("Frame", {
+BackgroundTransparency = 1,
+Position = UDim2.fromOffset(0, headerH),
+Size = UDim2.new(1, 0, 0, 0),
+AutomaticSize = Enum.AutomaticSize.Y,
+ZIndex = 13,
+Parent = page,
+})
+local leftCol = Services.Create("Frame", {
+Name = "LeftColumn",
+BackgroundTransparency = 1,
+Position = UDim2.fromScale(0, 0),
+Size = columns == 2 and UDim2.new(0.5, -6, 0, 0) or UDim2.new(1, 0, 0, 0),
+AutomaticSize = Enum.AutomaticSize.Y,
+ZIndex = 13,
+Parent = colsWrap,
+}, {
+Services.ListLayout(12, Enum.FillDirection.Vertical),
+})
+local rightCol = nil
+if columns == 2 then
+rightCol = Services.Create("Frame", {
+Name = "RightColumn",
+BackgroundTransparency = 1,
+AnchorPoint = Vector2.new(1, 0),
+Position = UDim2.fromScale(1, 0),
+Size = UDim2.new(0.5, -6, 0, 0),
+AutomaticSize = Enum.AutomaticSize.Y,
+ZIndex = 13,
+Parent = colsWrap,
+}, {
+Services.ListLayout(12, Enum.FillDirection.Vertical),
+})
+end
+local Tab = {
+Name = tabName,
+_button = tabBtn,
+_title = tabTitle,
+_icon = tabIcon,
+_badge = badge,
+_hasBadge = tabOpts.Badge ~= nil,
+_page = page,
+_sectionCount = 0,
+_defaultSection = nil,
+}
+tabBtn.MouseEnter:Connect(function()
+if activeTab ~= Tab then
+Animation.Tween(tabBtn, { BackgroundColor3 = themeMgr.Current.Surface, BackgroundTransparency = 0.45 }, "Fast")
+end
+end)
+tabBtn.MouseLeave:Connect(function()
+if activeTab ~= Tab then
+Animation.Tween(tabBtn, { BackgroundTransparency = 1 }, "Fast")
+end
+end)
+tabBtn.MouseButton1Click:Connect(function()
+selectTab(Tab)
+end)
+themeMgr:Listen(function(cur)
+local isAct = activeTab == Tab
+tabBtn.BackgroundColor3 = isAct and cur.Accent or cur.Surface
+tabBtn.BackgroundTransparency = isAct and 0.84 or 1
+tabTitle.TextColor3 = isAct and cur.Text or cur.TextMuted
+if tabIcon then
+if tabIcon:IsA("TextLabel") then
+tabIcon.TextColor3 = isAct and cur.Accent or cur.TextDim
+elseif tabIcon:IsA("ImageLabel") then
+tabIcon.ImageColor3 = isAct and cur.Accent or cur.TextDim
+end
+end
+end)
+tooltipMgr:Attach(tabBtn, function()
+return sidebarCollapsed and tabName or nil
+end)
+function Tab:SetBadge(val)
+if val == nil or val == "" then
+self._hasBadge = false
+badge.Visible = false
+else
+self._hasBadge = true
+badge.Text = tostring(val)
+badge.Visible = not sidebarCollapsed
+end
+end
+function Tab:Select()
+selectTab(self)
+end
+function Tab:AddSection(secOpts)
+if type(secOpts) == "string" then
+secOpts = { Name = secOpts }
+end
+secOpts = secOpts or {}
+local secName = tostring(secOpts.Name or "Section")
+self._sectionCount += 1
+local side = secOpts.Side
+local parentCol = leftCol
+if columns == 2 then
+if side == "Right" or side == "right" or side == 2 then
+parentCol = rightCol
+elseif side == "Left" or side == "left" or side == 1 then
+parentCol = leftCol
+else
+parentCol = (self._sectionCount % 2 == 0) and rightCol or leftCol
+end
+end
+local card = Services.Create("Frame", {
+Name = "Section_" .. secName,
+BackgroundColor3 = themeMgr.Current.Surface,
+BackgroundTransparency = 0.12,
+BorderSizePixel = 0,
+Size = UDim2.new(1, 0, 0, 0),
+AutomaticSize = Enum.AutomaticSize.Y,
+LayoutOrder = self._sectionCount,
+ClipsDescendants = true,
+ZIndex = 14,
+Parent = parentCol,
+}, {
+Services.Corner(12),
+})
+themeMgr:Bind(card, "BackgroundColor3", "Surface")
+local secStroke = Services.Stroke(themeMgr.Current.Border, 1, themeMgr.Current.BorderTransparency)
+secStroke.Parent = card
+themeMgr:Bind(secStroke, "Color", "Border")
+local collapsed = secOpts.Collapsed == true
+local collapsible = secOpts.Collapsible == true
+local secHeader = Services.Create("TextButton", {
+BackgroundTransparency = 1,
+Size = UDim2.new(1, 0, 0, 38),
+Text = "",
+AutoButtonColor = false,
+ZIndex = 15,
+Parent = card,
+})
+local accentDot = Services.Create("Frame", {
+AnchorPoint = Vector2.new(0, 0.5),
+Position = UDim2.new(0, 12, 0.5, 0),
+Size = UDim2.fromOffset(4, 14),
+BackgroundColor3 = themeMgr.Current.Accent,
+BorderSizePixel = 0,
+ZIndex = 16,
+Parent = secHeader,
+}, { Services.Corner(4) })
+themeMgr:Bind(accentDot, "BackgroundColor3", "Accent")
+local secTitle = Services.Create("TextLabel", {
+BackgroundTransparency = 1,
+Position = UDim2.fromOffset(24, 0),
+Size = UDim2.new(1, -56, 1, 0),
+Font = Enum.Font.GothamBold,
+Text = secName,
+TextSize = 13,
+TextColor3 = themeMgr.Current.Text,
+TextXAlignment = Enum.TextXAlignment.Left,
+TextTruncate = Enum.TextTruncate.AtEnd,
+ZIndex = 16,
+Parent = secHeader,
+})
+themeMgr:Bind(secTitle, "TextColor3", "Text")
+local chevHolder = nil
+if collapsible then
+local chevWrap = Services.Create("Frame", {
+AnchorPoint = Vector2.new(1, 0.5),
+Position = UDim2.new(1, -12, 0.5, 0),
+Size = UDim2.fromOffset(14, 14),
+BackgroundTransparency = 1,
+ZIndex = 16,
+Parent = secHeader,
+})
+chevHolder = Icons.BuildChevron(chevWrap, themeMgr.Current.TextDim, 10, collapsed and "right" or "down")
+end
+local secBody = Services.Create("Frame", {
+Name = "Items",
+BackgroundTransparency = 1,
+Position = UDim2.fromOffset(0, 36),
+Size = UDim2.new(1, 0, 0, 0),
+AutomaticSize = Enum.AutomaticSize.Y,
+Visible = not collapsed,
+ZIndex = 15,
+Parent = card,
+}, {
+Services.Padding(2, 12, 12, 12),
+Services.ListLayout(8, Enum.FillDirection.Vertical),
+})
+if collapsible then
+secHeader.MouseButton1Click:Connect(function()
+collapsed = not collapsed
+secBody.Visible = not collapsed
+if chevHolder then
+Animation.Tween(chevHolder, { Rotation = collapsed and -90 or 0 }, "Fast")
+end
+end)
+end
+local itemOrder = 0
+local ctx = {
+Tab = Tab,
+SectionName = secName,
+Theme = themeMgr,
+Config = configMgr,
+Flags = flags,
+Elements = elements,
+FlagChanged = flagChanged,
+Tooltip = tooltipMgr,
+KeybindHUD = keybindHUD,
+Notify = notifyMgr,
+Maid = maid,
+SearchIndex = searchIndex,
+OnError = onCallbackError,
+NextOrder = function()
+itemOrder += 1
+return itemOrder
+end,
+}
+local Section = {
+Name = secName,
+Instance = card,
+}
+function Section:AddLabel(o) return Basic.AddLabel(secBody, ctx, o) end
+function Section:AddDivider(o) return Basic.AddDivider(secBody, ctx, o) end
+function Section:AddParagraph(o) return Basic.AddParagraph(secBody, ctx, o) end
+function Section:AddButton(o) return Basic.AddButton(secBody, ctx, o) end
+function Section:AddToggle(o) return Basic.AddToggle(secBody, ctx, o) end
+function Section:AddSlider(o) return Interactive.AddSlider(secBody, ctx, o) end
+function Section:AddDropdown(o) return Interactive.AddDropdown(secBody, ctx, o) end
+function Section:AddInput(o) return Interactive.AddInput(secBody, ctx, o) end
+function Section:AddKeybind(o) return Interactive.AddKeybind(secBody, ctx, o) end
+function Section:AddColorPicker(o) return Interactive.AddColorPicker(secBody, ctx, o) end
+function Section:AddProgressBar(o) return Extras.AddProgressBar(secBody, ctx, o) end
+function Section:AddStatCard(o) return Extras.AddStatCard(secBody, ctx, o) end
+function Section:AddSegmented(o) return Extras.AddSegmented(secBody, ctx, o) end
+return Section
+end
+local function ensureDefaultSection()
+if not Tab._defaultSection then
+Tab._defaultSection = Tab:AddSection({ Name = tabOpts.DefaultSectionName or tabName, Side = "Left" })
+end
+return Tab._defaultSection
+end
+function Tab:AddLabel(o) return ensureDefaultSection():AddLabel(o) end
+function Tab:AddDivider(o) return ensureDefaultSection():AddDivider(o) end
+function Tab:AddParagraph(o) return ensureDefaultSection():AddParagraph(o) end
+function Tab:AddButton(o) return ensureDefaultSection():AddButton(o) end
+function Tab:AddToggle(o) return ensureDefaultSection():AddToggle(o) end
+function Tab:AddSlider(o) return ensureDefaultSection():AddSlider(o) end
+function Tab:AddDropdown(o) return ensureDefaultSection():AddDropdown(o) end
+function Tab:AddInput(o) return ensureDefaultSection():AddInput(o) end
+function Tab:AddKeybind(o) return ensureDefaultSection():AddKeybind(o) end
+function Tab:AddColorPicker(o) return ensureDefaultSection():AddColorPicker(o) end
+function Tab:AddProgressBar(o) return ensureDefaultSection():AddProgressBar(o) end
+function Tab:AddStatCard(o) return ensureDefaultSection():AddStatCard(o) end
+function Tab:AddSegmented(o) return ensureDefaultSection():AddSegmented(o) end
+table.insert(tabs, Tab)
+if #tabs == 1 then
+selectTab(Tab)
+end
+return Tab
+end
+function Window:AddSettingsTab(tabName)
+local sTab = self:AddTab({
+Name = tabName or "Settings",
+Icon = "settings",
+Title = "Settings & Customization",
+Description = "Live themes, glass effects, keybinds, and JSON configs.",
+})
+local themeSec = sTab:AddSection({ Name = "Appearance", Side = "Left" })
+themeSec:AddDropdown({
+Name = "Theme Preset",
+Options = Themes.Order,
+Default = themeMgr.Name,
+Flag = "_AkyrisTheme",
+Callback = function(selected)
+themeMgr:SetTheme(selected, true)
+end,
+})
+themeSec:AddColorPicker({
+Name = "Custom Accent",
+Default = themeMgr.Current.Accent,
+Flag = "_AkyrisAccent",
+Callback = function(col)
+themeMgr:SetAccent(col)
+end,
+})
+themeSec:AddSlider({
+Name = "Glass Transparency",
+Min = 0,
+Max = 0.4,
+Increment = 0.01,
+Default = themeMgr.Current.GlassTransparency,
+Flag = "_AkyrisGlass",
+Callback = function(v)
+themeMgr:SetTransparency(v)
+end,
+})
+themeSec:AddSlider({
+Name = "UI Scale",
+Min = 0.75,
+Max = 1.30,
+Increment = 0.05,
+Default = Services.Round(userScale, 2),
+Suffix = "x",
+Flag = "_AkyrisScale",
+Callback = function(v)
+Window:SetScale(v)
+end,
+})
+themeSec:AddToggle({
+Name = "Ambient Glass Glow",
+Description = "Soft animated gradient orbs inside shell",
+Default = ambientEnabled,
+Flag = "_AkyrisAmbient",
+Callback = function(v)
+Window:SetAmbientGlow(v)
+end,
+})
+themeSec:AddToggle({
+Name = "Show Watermark",
+Description = "Floating FPS, ping, and clock bar",
+Default = watermarkVisible,
+Flag = "_AkyrisWatermark",
+Callback = function(v)
+Window:SetWatermark(v)
+end,
+})
+themeSec:AddToggle({
+Name = "Show Keybinds HUD",
+Description = "Floating overlay of active keybinds",
+Default = keybindHUD:IsVisible(),
+Flag = "_AkyrisKeybindHUD",
+Callback = function(v)
+Window:SetKeybindHUD(v)
+end,
+})
+themeSec:AddKeybind({
+Name = "Toggle Menu Key",
+Default = toggleKey,
+Flag = "_AkyrisToggleKey",
+ChangedCallback = function(k)
+toggleKey = k
+end,
+})
+local cfgSec = sTab:AddSection({ Name = "Config Manager", Side = "Right" })
+local cfgName = "default"
+local selectedCfg = ""
+cfgSec:AddInput({
+Name = "Config Name",
+Placeholder = "e.g. legit, rage, visual",
+Default = "default",
+Callback = function(txt)
+cfgName = txt ~= "" and txt or "default"
+end,
+})
+local cfgDropdown = cfgSec:AddDropdown({
+Name = "Saved Configs",
+Options = configMgr:List(),
+Placeholder = "No saved configs yet",
+AllowEmpty = true,
+Callback = function(sel)
+selectedCfg = sel
+if sel ~= "" then
+cfgName = sel
+end
+end,
+})
+local function refreshCfgList()
+local list = configMgr:List()
+cfgDropdown:Refresh(list, false)
+end
+cfgSec:AddButton({
+Name = "Save Config",
+Style = "primary",
+Icon = "save",
+Callback = function()
+local ok, name = configMgr:Save(cfgName)
+refreshCfgList()
+notifyMgr:Push({
+Title = ok and "Config Saved" or "Save Failed",
+Content = ok and ("Saved '" .. tostring(name) .. "' successfully.") or tostring(name),
+Type = ok and "success" or "error",
+Duration = 3,
+})
+end,
+})
+cfgSec:AddButton({
+Name = "Load Selected Config",
+Icon = "load",
+Callback = function()
+local target = selectedCfg ~= "" and selectedCfg or cfgName
+local ok, info = configMgr:Load(target)
+notifyMgr:Push({
+Title = ok and "Config Loaded" or "Load Failed",
+Content = ok and ("Applied " .. tostring(info) .. " settings from '" .. target .. "'.") or tostring(info),
+Type = ok and "success" or "error",
+Duration = 3,
+})
+end,
+})
+cfgSec:AddButton({
+Name = "Set as Auto-Load",
+Icon = "zap",
+Callback = function()
+local target = selectedCfg ~= "" and selectedCfg or cfgName
+local ok, name = configMgr:SetAutoLoad(target)
+notifyMgr:Push({
+Title = "Auto-Load Updated",
+Content = ok and ("'" .. name .. "' will load automatically.") or "Failed to set auto-load.",
+Type = "info",
+Duration = 3,
+})
+end,
+})
+cfgSec:AddButton({
+Name = "Export JSON to Clipboard",
+Icon = "copy",
+Callback = function()
+local ok = configMgr:ExportToClipboard()
+notifyMgr:Push({
+Title = "Export Config",
+Content = ok and "Copied JSON config to clipboard." or "Clipboard API unavailable in this environment.",
+Type = ok and "success" or "warning",
+Duration = 3,
+})
+end,
+})
+cfgSec:AddButton({
+Name = "Import JSON from Clipboard",
+Icon = "load",
+Callback = function()
+local ok, info = configMgr:ImportFromClipboard()
+notifyMgr:Push({
+Title = ok and "Config Imported" or "Import Failed",
+Content = ok and ("Applied " .. tostring(info) .. " settings from clipboard.") or tostring(info),
+Type = ok and "success" or "error",
+Duration = 3,
+})
+end,
+})
+cfgSec:AddButton({
+Name = "Delete Config",
+Style = "danger",
+Icon = "trash",
+Callback = function()
+local target = selectedCfg ~= "" and selectedCfg or cfgName
+local ok, name = configMgr:Delete(target)
+refreshCfgList()
+notifyMgr:Push({
+Title = ok and "Config Deleted" or "Delete Failed",
+Content = ok and ("Removed '" .. tostring(name) .. "'.") or tostring(name),
+Type = ok and "warning" or "error",
+Duration = 3,
+})
+end,
+})
+local sysSec = sTab:AddSection({ Name = "Session", Side = "Left" })
+sysSec:AddButton({
+Name = "Hold to Unload Akyris Hub",
+Description = "Cleanly disconnects all listeners & removes UI",
+Style = "danger",
+HoldDuration = 1.0,
+Icon = "power",
+Callback = function()
+Window:Destroy()
+end,
+})
+return sTab
+end
+function Window:Destroy()
+if destroyed then
+return
+end
+destroyed = true
+self.OnDestroy:Fire()
+setBlur(false)
+local store = getGlobalStore()
+if store._AKYRIS_UI_ACTIVE == self then
+store._AKYRIS_UI_ACTIVE = nil
+end
+maid:Clean()
+Animation.StopAll()
+end
+function Window:GetFlag(flag)
+return flags[flag]
+end
+function Window:LoadAutoConfig()
+local autoName = configMgr:GetAutoLoad()
+if autoName then
+local ok, count = configMgr:Load(autoName)
+if ok then
+notifyMgr:Push({
+Title = "Auto-Loaded Config",
+Content = string.format("Loaded '%s' (%d settings).", autoName, count or 0),
+Type = "info",
+Duration = 3.2,
+})
+end
+end
+end
+if singleton then
+getGlobalStore()._AKYRIS_UI_ACTIVE = Window
+end
+windowScale.Scale = userScale * 0.89
+Animation.Tween(windowScale, { Scale = userScale }, 0.36, Enum.EasingStyle.Back, Enum.EasingDirection.Out)
+setBlur(true)
+Window.SetPosition = function(_, pos, instant)
+dragCtrl.SetPosition(pos, instant)
+end
+return Window
+end
+function Akyris:Notify(opts)
+local store = getGlobalStore()
+if store._AKYRIS_UI_ACTIVE then
+return store._AKYRIS_UI_ACTIVE:Notify(opts)
+end
+return nil
+end
+function Akyris:Unload()
+local store = getGlobalStore()
+if store._AKYRIS_UI_ACTIVE then
+store._AKYRIS_UI_ACTIVE:Destroy()
+end
+end
+return Akyris
+end
+return __R("Akyris")

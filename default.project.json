@@ -1,0 +1,9 @@
+{
+  "name": "AkyrisHubUI",
+  "tree": {
+    "$className": "Folder",
+    "AkyrisHubUI": {
+      "$path": "src"
+    }
+  }
+}

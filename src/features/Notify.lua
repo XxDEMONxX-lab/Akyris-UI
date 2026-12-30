@@ -55,7 +55,7 @@ function Notify.CreateManager(screenGui, themeManager, maid)
         end
         options = options or {}
 
-        local title = options.Title or "Akyris UI"
+        local title = options.Title or "Akyris Hub"
         local content = options.Content or options.Description or options.Message or ""
         local duration = tonumber(options.Duration) or 4.2
         local nType = string.lower(tostring(options.Type or "info"))

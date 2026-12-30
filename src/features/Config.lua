@@ -1,7 +1,7 @@
 --[[
-    Akyris UI — Config Manager
-    JSON serialization for all flag types (bool, number, string, array,
-    Color3, EnumItem/KeyCode, RGBA table). Safe filesystem wrapper with
+    Akyris Hub UI — Config Manager (Private / Internal)
+    JSON serialization & import/export for all flag types (bool, number, string,
+    array, Color3, RGBA table, EnumItem/KeyCode). Safe filesystem wrapper with
     automatic in-memory fallback when running in Studio or sandboxed executors.
 ]]
 
@@ -80,7 +80,7 @@ end
 
 function Config.new(folderName, extension)
     local self = setmetatable({
-        Folder = folderName or "AkyrisUI/configs",
+        Folder = folderName or "AkyrisHub/configs",
         Extension = extension or ".json",
         FileSystemAvailable = hasFS(),
         _memoryStore = {},
@@ -127,8 +127,8 @@ end
 function Config:Serialize()
     local payload = {
         __meta = {
-            library = "Akyris UI",
-            version = "2.0.0",
+            library = "Akyris Hub UI",
+            version = "2.1.0",
             savedAt = os.time and os.time() or 0,
         },
         flags = {},
@@ -296,6 +296,25 @@ function Config:ExportToClipboard()
     local json = self:Serialize()
     local ok = Services.CopyToClipboard(json)
     return ok, json
+end
+
+function Config:Import(jsonString)
+    if type(jsonString) ~= "string" or Services.Trim(jsonString) == "" then
+        return false, "Empty JSON string"
+    end
+    return self:Deserialize(jsonString)
+end
+
+function Config:ImportFromClipboard()
+    local readClip = getclipboard or readclipboard or (typeof(syn) == "table" and syn.read_clipboard)
+    if type(readClip) ~= "function" then
+        return false, "Clipboard read API unavailable in this environment"
+    end
+    local ok, content = pcall(readClip)
+    if not ok or type(content) ~= "string" then
+        return false, "Failed to read clipboard"
+    end
+    return self:Import(content)
 end
 
 return Config

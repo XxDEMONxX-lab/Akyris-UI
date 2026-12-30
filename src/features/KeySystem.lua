@@ -1,5 +1,5 @@
 --[[
-    Akyris UI — Key System Gate Modal
+    Akyris Hub UI — Key System Gate Modal (Private / Internal)
     Sleek glassmorphic authentication card shown before the main window.
     Supports static key list, custom verification callback (e.g. HTTP API),
     remember-key persistence, attempt counter, shake feedback, and Get Key button.
@@ -11,6 +11,18 @@ local Icons = require("core/Icons")
 
 local KeySystem = {}
 
+function KeySystem.ClearSavedKey(fileName)
+    local path = "AkyrisHub/" .. tostring(fileName or "AkyrisHubKey"):gsub("[^%w%-%_]", "") .. ".key"
+    if type(delfile) == "function" and type(isfile) == "function" then
+        local ok, exists = pcall(isfile, path)
+        if ok and exists then
+            pcall(delfile, path)
+            return true
+        end
+    end
+    return false
+end
+
 function KeySystem.Prompt(screenGui, themeManager, options, notifyMgr)
     options = options or {}
     local theme = themeManager.Current
@@ -19,12 +31,12 @@ function KeySystem.Prompt(screenGui, themeManager, options, notifyMgr)
         keys = { keys }
     end
     local saveKey = options.SaveKey ~= false
-    local fileName = options.FileName or "AkyrisKey"
+    local fileName = options.FileName or "AkyrisHubKey"
     local maxAttempts = tonumber(options.MaxAttempts) or 5
     local verifyFn = options.Verify -- optional function(inputKey) -> bool, msg
     local keyLink = options.KeyLink or options.GetKeyUrl
 
-    local storagePath = "AkyrisUI/" .. tostring(fileName):gsub("[^%w%-%_]", "") .. ".key"
+    local storagePath = "AkyrisHub/" .. tostring(fileName):gsub("[^%w%-%_]", "") .. ".key"
 
     local function checkKey(candidate)
         local trimmed = Services.Trim(candidate)
@@ -348,8 +360,8 @@ function KeySystem.Prompt(screenGui, themeManager, options, notifyMgr)
             if saveKey and type(writefile) == "function" then
                 if type(isfolder) == "function" and type(makefolder) == "function" then
                     pcall(function()
-                        if not isfolder("AkyrisUI") then
-                            makefolder("AkyrisUI")
+                        if not isfolder("AkyrisHub") then
+                            makefolder("AkyrisHub")
                         end
                     end)
                 end

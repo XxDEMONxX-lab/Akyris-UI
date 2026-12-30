@@ -1,8 +1,9 @@
 --[[
     ╔══════════════════════════════════════════════════════════════╗
-    ║                         AKYRIS UI                            ║
-    ║      Ultra-Smooth, Glassmorphic Roblox Luau UI Library       ║
-    ║                      Version 2.0.0                           ║
+    ║                       AKYRIS HUB UI                          ║
+    ║        Private Internal Roblox Luau UI Library               ║
+    ║            Exclusively for Akyris Hub (Not Public)           ║
+    ║                      Version 2.1.0                           ║
     ╚══════════════════════════════════════════════════════════════╝
 ]]
 
@@ -14,11 +15,14 @@ local DragResize = require("features/DragResize")
 local Config = require("features/Config")
 local Notify = require("features/Notify")
 local KeySystem = require("features/KeySystem")
+local Tooltip = require("features/Tooltip")
+local KeybindHUD = require("features/KeybindHUD")
 local Basic = require("components/Basic")
 local Interactive = require("components/Interactive")
+local Extras = require("components/Extras")
 
 local Akyris = {
-    Version = "2.0.0",
+    Version = "2.1.0",
     Themes = Themes.Presets,
     ThemeOrder = Themes.Order,
     Flags = {},
@@ -56,10 +60,10 @@ function Akyris:CreateWindow(options)
     local themeMgr = Themes.CreateManager(options.Theme or "Obsidian Glass")
     maid:Give(themeMgr)
 
-    local configFolder = options.ConfigFolder or ("AkyrisUI/" .. tostring(options.Name or "Default"):gsub("[^%w%-%_]", ""))
+    local configFolder = options.ConfigFolder or ("AkyrisHub/" .. tostring(options.Name or "Hub"):gsub("[^%w%-%_]", ""))
     local configMgr = Config.new(configFolder)
 
-    local titleText = tostring(options.Name or options.Title or "Akyris UI")
+    local titleText = tostring(options.Name or options.Title or "Akyris Hub")
     local subtitleText = tostring(options.Subtitle or ("v" .. Akyris.Version))
     local toggleKey = options.ToggleKey or Enum.KeyCode.RightShift
     local useBlur = options.Blur ~= false
@@ -83,6 +87,10 @@ function Akyris:CreateWindow(options)
     maid:Give(screenGui)
 
     local notifyMgr = Notify.CreateManager(screenGui, themeMgr, maid)
+    local tooltipMgr = Tooltip.CreateManager(screenGui, themeMgr, maid)
+    local keybindHUD = KeybindHUD.CreateManager(screenGui, themeMgr, maid, options.KeybindHUD == true)
+    local flagChanged = Services.Signal.new()
+    maid:Give(flagChanged)
 
     -- Optional Key System Gate
     if type(options.KeySystem) == "table" and options.KeySystem.Enabled ~= false then
@@ -138,6 +146,9 @@ function Akyris:CreateWindow(options)
         Theme = themeMgr,
         Config = configMgr,
         NotifyManager = notifyMgr,
+        TooltipManager = tooltipMgr,
+        KeybindHUD = keybindHUD,
+        OnFlagChanged = flagChanged,
         ScreenGui = screenGui,
         OnDestroy = Services.Signal.new(),
     }
@@ -535,12 +546,38 @@ function Akyris:CreateWindow(options)
     })
     themeMgr:Bind(sidebarSep, "BackgroundColor3", "Border")
 
+    -- Collapsible sidebar rail toggle button
+    local sidebarCollapsed = false
+    local categories = {}
+    local railBtn = Services.Create("TextButton", {
+        Name = "RailToggle",
+        AnchorPoint = Vector2.new(1, 0),
+        Position = UDim2.new(1, -10, 0, 8),
+        Size = UDim2.fromOffset(24, 22),
+        BackgroundColor3 = themeMgr.Current.Surface,
+        BackgroundTransparency = 0.25,
+        Font = Enum.Font.GothamBold,
+        Text = "«",
+        TextSize = 13,
+        TextColor3 = themeMgr.Current.TextDim,
+        AutoButtonColor = false,
+        ZIndex = 16,
+        Parent = sidebar,
+    }, {
+        Services.Corner(6),
+    })
+    themeMgr:Bind(railBtn, "BackgroundColor3", "Surface")
+    themeMgr:Bind(railBtn, "TextColor3", "TextDim")
+    tooltipMgr:Attach(railBtn, function()
+        return sidebarCollapsed and "Expand sidebar" or "Collapse sidebar"
+    end)
+
     -- Tab list area
     local tabScroll = Services.Create("ScrollingFrame", {
         Name = "TabList",
         BackgroundTransparency = 1,
-        Position = UDim2.fromOffset(0, 10),
-        Size = UDim2.new(1, 0, 1, -72),
+        Position = UDim2.fromOffset(0, 34),
+        Size = UDim2.new(1, 0, 1, -96),
         ScrollBarThickness = 2,
         ScrollBarImageColor3 = themeMgr.Current.Accent,
         BorderSizePixel = 0,
@@ -650,7 +687,7 @@ function Akyris:CreateWindow(options)
         Position = UDim2.fromOffset(48, 25),
         Size = UDim2.new(1, -54, 0, 14),
         Font = Enum.Font.Gotham,
-        Text = lp and ("@" .. lp.Name) or "Premium Member",
+        Text = lp and ("@" .. lp.Name) or "Akyris Hub Internal",
         TextSize = 10,
         TextColor3 = themeMgr.Current.TextDim,
         TextXAlignment = Enum.TextXAlignment.Left,
@@ -672,6 +709,37 @@ function Akyris:CreateWindow(options)
         ZIndex = 12,
         Parent = main,
     })
+
+    local railSpring = Animation.Spring.new(sidebarW, 340, 30, function(w)
+        local wi = math.floor(w + 0.5)
+        sidebar.Size = UDim2.new(0, wi, 1, -topbarH)
+        contentHost.Position = UDim2.fromOffset(wi, topbarH)
+        contentHost.Size = UDim2.new(1, -wi, 1, -topbarH)
+    end)
+    maid:Give(railSpring)
+
+    local function applySidebarCollapsed(collapsed)
+        sidebarCollapsed = collapsed == true
+        railBtn.Text = sidebarCollapsed and "»" or "«"
+        railSpring:SetTarget(sidebarCollapsed and 58 or sidebarW)
+        for _, cat in ipairs(categories) do
+            cat.Visible = not sidebarCollapsed
+        end
+        for _, tb in ipairs(tabs) do
+            tb._title.Visible = not sidebarCollapsed
+            if tb._hasBadge then
+                tb._badge.Visible = not sidebarCollapsed
+            end
+        end
+        pName.Visible = not sidebarCollapsed
+        pHandle.Visible = not sidebarCollapsed
+        profileCard.Size = sidebarCollapsed and UDim2.new(1, -12, 0, 48) or UDim2.new(1, -20, 0, 48)
+        profileCard.Position = sidebarCollapsed and UDim2.new(0, 6, 1, -10) or UDim2.new(0, 10, 1, -10)
+    end
+
+    railBtn.MouseButton1Click:Connect(function()
+        applySidebarCollapsed(not sidebarCollapsed)
+    end)
 
     -- Subtle resize corner grip
     local resizeGrip = Services.Create("TextButton", {
@@ -1053,8 +1121,16 @@ function Akyris:CreateWindow(options)
                         selectTab(entry.Tab)
                     end
                     if entry.Frame then
-                        task.delay(0.18, function()
-                            Animation.PulseHighlight(entry.Frame, themeMgr.Current.Accent)
+                        task.delay(0.14, function()
+                            -- Smoothly auto-scroll target tab page to bring element into view
+                            local page = entry.Tab and entry.Tab._page
+                            if page and entry.Frame.AbsolutePosition and page.AbsolutePosition then
+                                local targetY = math.max(0, page.CanvasPosition.Y + (entry.Frame.AbsolutePosition.Y - page.AbsolutePosition.Y) - 80)
+                                Animation.Tween(page, { CanvasPosition = Vector2.new(0, targetY) }, 0.30, Enum.EasingStyle.Quint, Enum.EasingDirection.Out)
+                            end
+                            task.delay(0.10, function()
+                                Animation.PulseHighlight(entry.Frame, themeMgr.Current.Accent)
+                            end)
                         end)
                     end
                 end)
@@ -1160,6 +1236,14 @@ function Akyris:CreateWindow(options)
     function Window:SetAmbientGlow(enabled)
         ambientEnabled = enabled == true
         orbLayer.Visible = ambientEnabled
+    end
+
+    function Window:SetKeybindHUD(visible)
+        keybindHUD:SetVisible(visible == true)
+    end
+
+    function Window:SetSidebarCollapsed(collapsed)
+        applySidebarCollapsed(collapsed == true)
     end
 
     function Window:Notify(opts)
@@ -1334,6 +1418,7 @@ function Akyris:CreateWindow(options)
             Services.Padding(6, 0, 0, 8),
         })
         themeMgr:Bind(lbl, "TextColor3", "TextDim")
+        table.insert(categories, lbl)
         return lbl
     end
 
@@ -1552,6 +1637,7 @@ function Akyris:CreateWindow(options)
             _title = tabTitle,
             _icon = tabIcon,
             _badge = badge,
+            _hasBadge = tabOpts.Badge ~= nil,
             _page = page,
             _sectionCount = 0,
             _defaultSection = nil,
@@ -1585,12 +1671,18 @@ function Akyris:CreateWindow(options)
             end
         end)
 
+        tooltipMgr:Attach(tabBtn, function()
+            return sidebarCollapsed and tabName or nil
+        end)
+
         function Tab:SetBadge(val)
             if val == nil or val == "" then
+                self._hasBadge = false
                 badge.Visible = false
             else
+                self._hasBadge = true
                 badge.Text = tostring(val)
-                badge.Visible = true
+                badge.Visible = not sidebarCollapsed
             end
         end
 
@@ -1720,6 +1812,9 @@ function Akyris:CreateWindow(options)
                 Config = configMgr,
                 Flags = flags,
                 Elements = elements,
+                FlagChanged = flagChanged,
+                Tooltip = tooltipMgr,
+                KeybindHUD = keybindHUD,
                 Notify = notifyMgr,
                 Maid = maid,
                 SearchIndex = searchIndex,
@@ -1745,6 +1840,9 @@ function Akyris:CreateWindow(options)
             function Section:AddInput(o) return Interactive.AddInput(secBody, ctx, o) end
             function Section:AddKeybind(o) return Interactive.AddKeybind(secBody, ctx, o) end
             function Section:AddColorPicker(o) return Interactive.AddColorPicker(secBody, ctx, o) end
+            function Section:AddProgressBar(o) return Extras.AddProgressBar(secBody, ctx, o) end
+            function Section:AddStatCard(o) return Extras.AddStatCard(secBody, ctx, o) end
+            function Section:AddSegmented(o) return Extras.AddSegmented(secBody, ctx, o) end
 
             return Section
         end
@@ -1767,6 +1865,9 @@ function Akyris:CreateWindow(options)
         function Tab:AddInput(o) return ensureDefaultSection():AddInput(o) end
         function Tab:AddKeybind(o) return ensureDefaultSection():AddKeybind(o) end
         function Tab:AddColorPicker(o) return ensureDefaultSection():AddColorPicker(o) end
+        function Tab:AddProgressBar(o) return ensureDefaultSection():AddProgressBar(o) end
+        function Tab:AddStatCard(o) return ensureDefaultSection():AddStatCard(o) end
+        function Tab:AddSegmented(o) return ensureDefaultSection():AddSegmented(o) end
 
         table.insert(tabs, Tab)
         if #tabs == 1 then
@@ -1843,6 +1944,15 @@ function Akyris:CreateWindow(options)
             Flag = "_AkyrisWatermark",
             Callback = function(v)
                 Window:SetWatermark(v)
+            end,
+        })
+        themeSec:AddToggle({
+            Name = "Show Keybinds HUD",
+            Description = "Floating overlay of active keybinds",
+            Default = keybindHUD:IsVisible(),
+            Flag = "_AkyrisKeybindHUD",
+            Callback = function(v)
+                Window:SetKeybindHUD(v)
             end,
         })
         themeSec:AddKeybind({
@@ -1944,6 +2054,19 @@ function Akyris:CreateWindow(options)
                 })
             end,
         })
+        cfgSec:AddButton({
+            Name = "Import JSON from Clipboard",
+            Icon = "load",
+            Callback = function()
+                local ok, info = configMgr:ImportFromClipboard()
+                notifyMgr:Push({
+                    Title = ok and "Config Imported" or "Import Failed",
+                    Content = ok and ("Applied " .. tostring(info) .. " settings from clipboard.") or tostring(info),
+                    Type = ok and "success" or "error",
+                    Duration = 3,
+                })
+            end,
+        })
 
         cfgSec:AddButton({
             Name = "Delete Config",
@@ -1964,7 +2087,7 @@ function Akyris:CreateWindow(options)
 
         local sysSec = sTab:AddSection({ Name = "Session", Side = "Left" })
         sysSec:AddButton({
-            Name = "Hold to Unload Akyris UI",
+            Name = "Hold to Unload Akyris Hub",
             Description = "Cleanly disconnects all listeners & removes UI",
             Style = "danger",
             HoldDuration = 1.0,

@@ -1,24 +1,9 @@
 --[[
     ╔══════════════════════════════════════════════════════════════╗
-    ║                         AKYRIS UI                            ║
-    ║      Ultra-Smooth, Glassmorphic Roblox Luau UI Library       ║
-    ║                      Version 2.0.0                           ║
-    ║                                                              ║
-    ║  Features:                                                   ║
-    ║   • Real damped spring physics engine (zero idle CPU)        ║
-    ║   • 6 handcrafted live themes + custom accent ColorPicker    ║
-    ║   • Command Palette (Ctrl+K) with pulse-highlight jump       ║
-    ║   • Stacking glass toast notifications w/ progress bars      ║
-    ║   • Full JSON Config Manager (auto-load, export, fallback)   ║
-    ║   • Optional animated Key System gate modal                  ║
-    ║   • Floating Watermark (FPS/Ping/Clock) & Mini Toggle Pill   ║
-    ║   • Dual-column responsive layout + PC & Mobile touch ready  ║
-    ║   • Pure geometric UI primitives (zero broken asset IDs)     ║
-    ║                                                              ║
-    ║  Usage:                                                      ║
-    ║   local Akyris = loadstring(game:HttpGet(                    ║
-    ║     "https://raw.githubusercontent.com/XxDEMONxX-lab/        ║
-    ║      Akyris-UI/main/AkyrisUI.lua"))()                        ║
+    ║                       AKYRIS HUB UI                          ║
+    ║        Private Internal Roblox Luau UI Library               ║
+    ║            Exclusively for Akyris Hub (Not Public)           ║
+    ║                      Version 2.1.0                           ║
     ╚══════════════════════════════════════════════════════════════╝
 ]]
 
@@ -31,7 +16,7 @@ local function __AkyrisRequire(name)
     end
     local loader = __AkyrisModules[name]
     if not loader then
-        error("[Akyris UI] Missing internal module: " .. tostring(name), 2)
+        error("[Akyris Hub UI] Missing internal module: " .. tostring(name), 2)
     end
     local result = loader(__AkyrisRequire)
     __AkyrisCache[name] = result
@@ -1760,9 +1745,9 @@ end
 -- ── Module: features/Config ─────────────────────────────────────────
 __AkyrisModules["features/Config"] = function(require)
     --[[
-        Akyris UI — Config Manager
-        JSON serialization for all flag types (bool, number, string, array,
-        Color3, EnumItem/KeyCode, RGBA table). Safe filesystem wrapper with
+        Akyris Hub UI — Config Manager (Private / Internal)
+        JSON serialization & import/export for all flag types (bool, number, string,
+        array, Color3, RGBA table, EnumItem/KeyCode). Safe filesystem wrapper with
         automatic in-memory fallback when running in Studio or sandboxed executors.
     ]]
 
@@ -1841,7 +1826,7 @@ __AkyrisModules["features/Config"] = function(require)
 
     function Config.new(folderName, extension)
         local self = setmetatable({
-            Folder = folderName or "AkyrisUI/configs",
+            Folder = folderName or "AkyrisHub/configs",
             Extension = extension or ".json",
             FileSystemAvailable = hasFS(),
             _memoryStore = {},
@@ -1888,8 +1873,8 @@ __AkyrisModules["features/Config"] = function(require)
     function Config:Serialize()
         local payload = {
             __meta = {
-                library = "Akyris UI",
-                version = "2.0.0",
+                library = "Akyris Hub UI",
+                version = "2.1.0",
                 savedAt = os.time and os.time() or 0,
             },
             flags = {},
@@ -2059,6 +2044,25 @@ __AkyrisModules["features/Config"] = function(require)
         return ok, json
     end
 
+    function Config:Import(jsonString)
+        if type(jsonString) ~= "string" or Services.Trim(jsonString) == "" then
+            return false, "Empty JSON string"
+        end
+        return self:Deserialize(jsonString)
+    end
+
+    function Config:ImportFromClipboard()
+        local readClip = getclipboard or readclipboard or (typeof(syn) == "table" and syn.read_clipboard)
+        if type(readClip) ~= "function" then
+            return false, "Clipboard read API unavailable in this environment"
+        end
+        local ok, content = pcall(readClip)
+        if not ok or type(content) ~= "string" then
+            return false, "Failed to read clipboard"
+        end
+        return self:Import(content)
+    end
+
     return Config
 end
 
@@ -2121,7 +2125,7 @@ __AkyrisModules["features/Notify"] = function(require)
             end
             options = options or {}
 
-            local title = options.Title or "Akyris UI"
+            local title = options.Title or "Akyris Hub"
             local content = options.Content or options.Description or options.Message or ""
             local duration = tonumber(options.Duration) or 4.2
             local nType = string.lower(tostring(options.Type or "info"))
@@ -2409,7 +2413,7 @@ end
 -- ── Module: features/KeySystem ─────────────────────────────────────────
 __AkyrisModules["features/KeySystem"] = function(require)
     --[[
-        Akyris UI — Key System Gate Modal
+        Akyris Hub UI — Key System Gate Modal (Private / Internal)
         Sleek glassmorphic authentication card shown before the main window.
         Supports static key list, custom verification callback (e.g. HTTP API),
         remember-key persistence, attempt counter, shake feedback, and Get Key button.
@@ -2421,6 +2425,18 @@ __AkyrisModules["features/KeySystem"] = function(require)
 
     local KeySystem = {}
 
+    function KeySystem.ClearSavedKey(fileName)
+        local path = "AkyrisHub/" .. tostring(fileName or "AkyrisHubKey"):gsub("[^%w%-%_]", "") .. ".key"
+        if type(delfile) == "function" and type(isfile) == "function" then
+            local ok, exists = pcall(isfile, path)
+            if ok and exists then
+                pcall(delfile, path)
+                return true
+            end
+        end
+        return false
+    end
+
     function KeySystem.Prompt(screenGui, themeManager, options, notifyMgr)
         options = options or {}
         local theme = themeManager.Current
@@ -2429,12 +2445,12 @@ __AkyrisModules["features/KeySystem"] = function(require)
             keys = { keys }
         end
         local saveKey = options.SaveKey ~= false
-        local fileName = options.FileName or "AkyrisKey"
+        local fileName = options.FileName or "AkyrisHubKey"
         local maxAttempts = tonumber(options.MaxAttempts) or 5
         local verifyFn = options.Verify -- optional function(inputKey) -> bool, msg
         local keyLink = options.KeyLink or options.GetKeyUrl
 
-        local storagePath = "AkyrisUI/" .. tostring(fileName):gsub("[^%w%-%_]", "") .. ".key"
+        local storagePath = "AkyrisHub/" .. tostring(fileName):gsub("[^%w%-%_]", "") .. ".key"
 
         local function checkKey(candidate)
             local trimmed = Services.Trim(candidate)
@@ -2758,8 +2774,8 @@ __AkyrisModules["features/KeySystem"] = function(require)
                 if saveKey and type(writefile) == "function" then
                     if type(isfolder) == "function" and type(makefolder) == "function" then
                         pcall(function()
-                            if not isfolder("AkyrisUI") then
-                                makefolder("AkyrisUI")
+                            if not isfolder("AkyrisHub") then
+                                makefolder("AkyrisHub")
                             end
                         end)
                     end
@@ -2806,30 +2822,414 @@ __AkyrisModules["features/KeySystem"] = function(require)
     return KeySystem
 end
 
--- ── Module: components/Basic ─────────────────────────────────────────
-__AkyrisModules["components/Basic"] = function(require)
+-- ── Module: features/Tooltip ─────────────────────────────────────────
+__AkyrisModules["features/Tooltip"] = function(require)
     --[[
-        Akyris UI — Basic Components
-        Provides Section (collapsible glass card), Label, Divider, Paragraph (with
-        optional Copy button & badge), Button (ripple + Primary/Secondary/Danger +
-        HoldToConfirm), and Toggle (spring pill switch + optional inline badge).
+        Akyris Hub UI — Floating Hover Tooltip System (Private / Internal)
+        Singleton glass tooltip pill that follows the pointer with a soft hover
+        delay and viewport clamping.
     ]]
 
     local Services = require("core/Services")
     local Animation = require("core/Animation")
-    local Icons = require("core/Icons")
 
-    local Basic = {}
+    local Tooltip = {}
+    local UIS = Services.UserInputService
 
-    -- Helper to wrap every element with Flag / Visibility / Search Index metadata
-    local function registerElement(ctx, meta)
-        table.insert(ctx.SearchIndex, {
-            Name = meta.Name or "",
-            Description = meta.Description or "",
-            Tab = ctx.Tab,
-            Frame = meta.Frame,
-            Section = ctx.SectionName or "",
+    function Tooltip.CreateManager(screenGui, themeMgr, maid)
+        local mgr = {}
+
+        local card = Services.Create("Frame", {
+            Name = "AkyrisTooltip",
+            BackgroundColor3 = themeMgr.Current.SurfaceElevated,
+            BackgroundTransparency = 1,
+            BorderSizePixel = 0,
+            Size = UDim2.fromOffset(0, 0),
+            AutomaticSize = Enum.AutomaticSize.XY,
+            Visible = false,
+            ZIndex = 980,
+            Parent = screenGui,
+        }, {
+            Services.Corner(8),
+            Services.Padding(6, 10, 6, 10),
         })
+        themeMgr:Bind(card, "BackgroundColor3", "SurfaceElevated")
+
+        local stroke = Services.Stroke(themeMgr.Current.Border, 1, 1)
+        stroke.Parent = card
+        themeMgr:Bind(stroke, "Color", "Border")
+
+        local label = Services.Create("TextLabel", {
+            BackgroundTransparency = 1,
+            Size = UDim2.fromOffset(0, 0),
+            AutomaticSize = Enum.AutomaticSize.XY,
+            Font = Enum.Font.GothamMedium,
+            Text = "",
+            TextSize = 11,
+            TextColor3 = themeMgr.Current.Text,
+            TextTransparency = 1,
+            TextWrapped = true,
+            RichText = true,
+            ZIndex = 981,
+            Parent = card,
+        })
+        themeMgr:Bind(label, "TextColor3", "Text")
+
+        local maxSize = Services.Create("UISizeConstraint", {
+            MaxSize = Vector2.new(240, 120),
+            Parent = card,
+        })
+        _ = maxSize
+
+        local activeOwner = nil
+        local hoverToken = 0
+
+        local function positionAt(pos)
+            local vp = Services.GetViewportSize()
+            local w = card.AbsoluteSize.X
+            local h = card.AbsoluteSize.Y
+            local x = pos.X + 14
+            local y = pos.Y + 14
+            if x + w + 12 > vp.X then
+                x = math.max(12, pos.X - w - 12)
+            end
+            if y + h + 12 > vp.Y then
+                y = math.max(12, pos.Y - h - 12)
+            end
+            card.Position = UDim2.fromOffset(math.floor(x + 0.5), math.floor(y + 0.5))
+        end
+
+        if UIS and UIS.InputChanged then
+            maid:Connect(UIS.InputChanged, function(input)
+                if activeOwner and input.UserInputType == Enum.UserInputType.MouseMovement and card.Visible then
+                    positionAt(input.Position)
+                end
+            end)
+        end
+
+        function mgr:Show(owner, text)
+            if not text or text == "" then
+                return
+            end
+            hoverToken += 1
+            local myToken = hoverToken
+            activeOwner = owner
+            task.delay(0.28, function()
+                if activeOwner == owner and hoverToken == myToken and card and card.Parent then
+                    label.Text = tostring(text)
+                    card.Visible = true
+                    if UIS and UIS.GetMouseLocation then
+                        local ok, mp = pcall(function() return UIS:GetMouseLocation() end)
+                        if ok and mp then
+                            positionAt(mp)
+                        end
+                    end
+                    Animation.Tween(card, { BackgroundTransparency = 0.06 }, 0.16)
+                    Animation.Tween(stroke, { Transparency = themeMgr.Current.BorderStrongTransparency }, 0.16)
+                    Animation.Tween(label, { TextTransparency = 0 }, 0.16)
+                end
+            end)
+        end
+
+        function mgr:Hide(owner)
+            if owner and activeOwner ~= owner then
+                return
+            end
+            hoverToken += 1
+            activeOwner = nil
+            if card and card.Parent then
+                Animation.Tween(card, { BackgroundTransparency = 1 }, 0.12)
+                Animation.Tween(stroke, { Transparency = 1 }, 0.12)
+                Animation.Tween(label, { TextTransparency = 1 }, 0.12)
+                task.delay(0.13, function()
+                    if not activeOwner and card and card.Parent then
+                        card.Visible = false
+                    end
+                end)
+            end
+        end
+
+        function mgr:Attach(guiObject, textOrFn)
+            if not guiObject or not textOrFn then
+                return
+            end
+            guiObject.MouseEnter:Connect(function()
+                local txt = type(textOrFn) == "function" and textOrFn() or textOrFn
+                self:Show(guiObject, txt)
+            end)
+            guiObject.MouseLeave:Connect(function()
+                self:Hide(guiObject)
+            end)
+        end
+
+        if maid then
+            maid:Give(card)
+        end
+
+        return mgr
+    end
+
+    return Tooltip
+end
+
+-- ── Module: features/KeybindHUD ─────────────────────────────────────────
+__AkyrisModules["features/KeybindHUD"] = function(require)
+    --[[
+        Akyris Hub UI — Active Keybinds HUD Overlay (Private / Internal)
+        Sleek draggable floating glass panel displaying every active Toggle/Hold
+        keybind in real time.
+    ]]
+
+    local Services = require("core/Services")
+    local Icons = require("core/Icons")
+    local DragResize = require("features/DragResize")
+
+    local KeybindHUD = {}
+
+    function KeybindHUD.CreateManager(screenGui, themeMgr, maid, initialVisible)
+        local mgr = {
+            _entries = {}, -- id -> { Name, Key, Mode, Active, Row }
+            _visible = initialVisible == true,
+        }
+
+        local panel = Services.Create("Frame", {
+            Name = "AkyrisKeybindHUD",
+            Position = UDim2.fromOffset(20, 148),
+            Size = UDim2.fromOffset(210, 0),
+            AutomaticSize = Enum.AutomaticSize.Y,
+            BackgroundColor3 = themeMgr.Current.Background,
+            BackgroundTransparency = 0.12,
+            BorderSizePixel = 0,
+            Visible = mgr._visible,
+            ZIndex = 740,
+            Parent = screenGui,
+        }, {
+            Services.Corner(12),
+        })
+        themeMgr:Bind(panel, "BackgroundColor3", "Background")
+
+        local stroke = Services.Stroke(themeMgr.Current.Border, 1, 0.84)
+        stroke.Parent = panel
+        themeMgr:Bind(stroke, "Color", "Border")
+
+        local header = Services.Create("Frame", {
+            Size = UDim2.new(1, 0, 0, 32),
+            BackgroundColor3 = themeMgr.Current.Topbar,
+            BackgroundTransparency = 0.3,
+            BorderSizePixel = 0,
+            ZIndex = 741,
+            Parent = panel,
+        }, {
+            Services.Corner(12),
+            Services.Padding(0, 10, 0, 10),
+            Services.ListLayout(7, Enum.FillDirection.Horizontal, Enum.HorizontalAlignment.Left, Enum.VerticalAlignment.Center),
+        })
+        themeMgr:Bind(header, "BackgroundColor3", "Topbar")
+
+        local icoWrap = Services.Create("Frame", {
+            BackgroundTransparency = 1,
+            Size = UDim2.fromOffset(14, 14),
+            LayoutOrder = 1,
+            ZIndex = 742,
+            Parent = header,
+        })
+        Icons.BuildLogo(icoWrap, themeMgr.Current.Accent, themeMgr.Current.AccentSecondary, 12)
+
+        local hTitle = Services.Create("TextLabel", {
+            BackgroundTransparency = 1,
+            Size = UDim2.new(1, -24, 1, 0),
+            Font = Enum.Font.GothamBold,
+            Text = "Keybinds",
+            TextSize = 12,
+            TextColor3 = themeMgr.Current.Text,
+            TextXAlignment = Enum.TextXAlignment.Left,
+            LayoutOrder = 2,
+            ZIndex = 742,
+            Parent = header,
+        })
+        themeMgr:Bind(hTitle, "TextColor3", "Text")
+
+        local list = Services.Create("Frame", {
+            Name = "Rows",
+            BackgroundTransparency = 1,
+            Position = UDim2.fromOffset(0, 32),
+            Size = UDim2.new(1, 0, 0, 0),
+            AutomaticSize = Enum.AutomaticSize.Y,
+            ZIndex = 741,
+            Parent = panel,
+        }, {
+            Services.Padding(4, 10, 10, 10),
+            Services.ListLayout(5, Enum.FillDirection.Vertical),
+        })
+
+        local emptyLabel = Services.Create("TextLabel", {
+            BackgroundTransparency = 1,
+            Size = UDim2.new(1, 0, 0, 18),
+            Font = Enum.Font.Gotham,
+            Text = "No active keybinds",
+            TextSize = 11,
+            TextColor3 = themeMgr.Current.TextDim,
+            TextXAlignment = Enum.TextXAlignment.Left,
+            Visible = true,
+            ZIndex = 742,
+            Parent = list,
+        })
+        themeMgr:Bind(emptyLabel, "TextColor3", "TextDim")
+
+        DragResize.MakeDraggable(panel, header, { Clamp = true, Smooth = true }, maid)
+        if maid then
+            maid:Give(panel)
+        end
+
+        local function formatKey(k)
+            if typeof(k) == "EnumItem" then
+                if k == Enum.KeyCode.None then
+                    return "—"
+                end
+                return k.Name
+                    :gsub("RightControl", "RCtrl")
+                    :gsub("LeftControl", "LCtrl")
+                    :gsub("RightShift", "RShift")
+                    :gsub("LeftShift", "LShift")
+                    :gsub("MouseButton", "MB")
+            end
+            return tostring(k or "—")
+        end
+
+        local function refreshVisibility()
+            local anyActive = false
+            for _, entry in pairs(mgr._entries) do
+                if entry.Active and entry.Key ~= Enum.KeyCode.None then
+                    anyActive = true
+                    break
+                end
+            end
+            emptyLabel.Visible = not anyActive
+        end
+
+        function mgr:Register(id, name, key, mode, active)
+            if self._entries[id] then
+                self:Update(id, key, active, name)
+                return
+            end
+
+            local row = Services.Create("Frame", {
+                Name = "KB_" .. tostring(id),
+                BackgroundColor3 = themeMgr.Current.Surface,
+                BackgroundTransparency = 0.25,
+                BorderSizePixel = 0,
+                Size = UDim2.new(1, 0, 0, 24),
+                Visible = active == true and key ~= Enum.KeyCode.None,
+                ZIndex = 742,
+                Parent = list,
+            }, {
+                Services.Corner(6),
+                Services.Padding(0, 8, 0, 8),
+            })
+            themeMgr:Bind(row, "BackgroundColor3", "Surface")
+
+            local nameLbl = Services.Create("TextLabel", {
+                BackgroundTransparency = 1,
+                Size = UDim2.new(1, -56, 1, 0),
+                Font = Enum.Font.GothamMedium,
+                Text = tostring(name),
+                TextSize = 11,
+                TextColor3 = themeMgr.Current.Text,
+                TextXAlignment = Enum.TextXAlignment.Left,
+                TextTruncate = Enum.TextTruncate.AtEnd,
+                ZIndex = 743,
+                Parent = row,
+            })
+            themeMgr:Bind(nameLbl, "TextColor3", "Text")
+
+            local keyLbl = Services.Create("TextLabel", {
+                AnchorPoint = Vector2.new(1, 0.5),
+                Position = UDim2.fromScale(1, 0.5),
+                Size = UDim2.fromOffset(0, 16),
+                AutomaticSize = Enum.AutomaticSize.X,
+                BackgroundColor3 = themeMgr.Current.Accent,
+                BackgroundTransparency = 0.80,
+                Font = Enum.Font.GothamBold,
+                Text = formatKey(key),
+                TextSize = 10,
+                TextColor3 = themeMgr.Current.Accent,
+                ZIndex = 743,
+                Parent = row,
+            }, {
+                Services.Corner(4),
+                Services.Padding(0, 5, 0, 5),
+            })
+            themeMgr:Bind(keyLbl, "BackgroundColor3", "Accent")
+            themeMgr:Bind(keyLbl, "TextColor3", "Accent")
+
+            self._entries[id] = {
+                Name = name,
+                Key = key,
+                Mode = mode or "Toggle",
+                Active = active == true,
+                Row = row,
+                NameLabel = nameLbl,
+                KeyLabel = keyLbl,
+            }
+            refreshVisibility()
+        end
+
+        function mgr:Update(id, key, active, name)
+            local entry = self._entries[id]
+            if not entry then
+                return
+            end
+            if name ~= nil then
+                entry.Name = name
+                entry.NameLabel.Text = tostring(name)
+            end
+            if key ~= nil then
+                entry.Key = key
+                entry.KeyLabel.Text = formatKey(key)
+            end
+            if active ~= nil then
+                entry.Active = active == true
+            end
+            entry.Row.Visible = entry.Active and entry.Key ~= Enum.KeyCode.None
+            refreshVisibility()
+        end
+
+        function mgr:SetVisible(state)
+            self._visible = state == true
+            panel.Visible = self._visible
+        end
+
+        function mgr:IsVisible()
+            return self._visible
+        end
+
+        return mgr
+    end
+
+    return KeybindHUD
+end
+
+-- ── Module: components/Helpers ─────────────────────────────────────────
+__AkyrisModules["components/Helpers"] = function(require)
+    --[[
+        Akyris Hub UI — Component Shared Helpers (Private / Internal)
+        Handles Search Indexing, Flag/Element separation, Tooltip attachment,
+        and reactive DependsOn conditional visibility.
+    ]]
+
+    local Helpers = {}
+
+    function Helpers.RegisterElement(ctx, meta)
+        if meta.Frame and meta.Name and meta.Name ~= "" then
+            table.insert(ctx.SearchIndex, {
+                Name = meta.Name or "",
+                Description = meta.Description or "",
+                Tab = ctx.Tab,
+                Frame = meta.Frame,
+                Section = ctx.SectionName or "",
+            })
+        end
+
         if meta.Flag and meta.Flag ~= "" then
             if ctx.Elements then
                 ctx.Elements[meta.Flag] = meta.API
@@ -2838,6 +3238,84 @@ __AkyrisModules["components/Basic"] = function(require)
                 ctx.Flags[meta.Flag] = meta.Value
             end
         end
+
+        -- Attach optional hover tooltip
+        if meta.Tooltip and ctx.Tooltip and meta.Frame then
+            ctx.Tooltip:Attach(meta.Frame, meta.Tooltip)
+        end
+
+        -- Reactive DependsOn conditional visibility
+        if meta.DependsOn ~= nil and meta.Frame and ctx.FlagChanged then
+            local dep = meta.DependsOn
+            local function evaluate()
+                local show = true
+                if type(dep) == "function" then
+                    local ok, res = pcall(dep, ctx.Flags or {})
+                    show = ok and res == true
+                elseif type(dep) == "string" then
+                    show = (ctx.Flags and ctx.Flags[dep] == true)
+                elseif type(dep) == "table" then
+                    local fName = dep.Flag or dep[1]
+                    local expected = dep.Value
+                    if expected == nil then
+                        expected = dep[2]
+                    end
+                    if expected == nil then
+                        expected = true
+                    end
+                    local actual = ctx.Flags and ctx.Flags[fName]
+                    if dep.Not then
+                        show = actual ~= expected
+                    else
+                        show = actual == expected
+                    end
+                end
+                meta.Frame.Visible = show
+            end
+            local conn = ctx.FlagChanged:Connect(function()
+                evaluate()
+            end)
+            if ctx.Maid then
+                ctx.Maid:Give(conn)
+            end
+            evaluate()
+        end
+    end
+
+    function Helpers.EmitFlag(ctx, flag, value)
+        if not flag or flag == "" then
+            return
+        end
+        if ctx.Flags then
+            ctx.Flags[flag] = value
+        end
+        if ctx.FlagChanged then
+            ctx.FlagChanged:Fire(flag, value)
+        end
+    end
+
+    return Helpers
+end
+
+-- ── Module: components/Basic ─────────────────────────────────────────
+__AkyrisModules["components/Basic"] = function(require)
+    --[[
+        Akyris Hub UI — Basic Components (Private / Internal)
+        Provides Label, Divider, Paragraph (with optional Copy button & badge),
+        Button (ripple + Primary/Secondary/Danger + HoldToConfirm), and Toggle
+        (spring pill switch + inline Keybind & ColorPicker attachments).
+    ]]
+
+    local Services = require("core/Services")
+    local Animation = require("core/Animation")
+    local Icons = require("core/Icons")
+    local Helpers = require("components/Helpers")
+
+    local Basic = {}
+    local UIS = Services.UserInputService
+
+    local function registerElement(ctx, meta)
+        Helpers.RegisterElement(ctx, meta)
     end
 
     -- Helper for subtle glass card hover border/background response
@@ -3142,6 +3620,8 @@ __AkyrisModules["components/Basic"] = function(require)
             Name = options.Title or "Paragraph",
             Description = options.Content or "",
             Frame = card,
+            Tooltip = options.Tooltip,
+            DependsOn = options.DependsOn,
             API = api,
         })
         return api
@@ -3382,6 +3862,8 @@ __AkyrisModules["components/Basic"] = function(require)
             Description = options.Description or "",
             Frame = btn,
             Flag = options.Flag,
+            Tooltip = options.Tooltip,
+            DependsOn = options.DependsOn,
             API = api,
         })
         return api
@@ -3542,13 +4024,30 @@ __AkyrisModules["components/Basic"] = function(require)
 
         attachHover(card, themeMgr, "SurfaceElevated", "SurfaceHover", stroke)
 
+        -- Inline attachment strip placed left of the pill switch
+        local attachStrip = Services.Create("Frame", {
+            Name = "InlineAttachments",
+            BackgroundTransparency = 1,
+            AnchorPoint = Vector2.new(1, 0.5),
+            Position = UDim2.new(1, -50, 0.5, 0),
+            Size = UDim2.fromOffset(0, 24),
+            AutomaticSize = Enum.AutomaticSize.X,
+            ZIndex = 6,
+            Parent = content,
+        }, {
+            Services.ListLayout(6, Enum.FillDirection.Horizontal, Enum.HorizontalAlignment.Right, Enum.VerticalAlignment.Center),
+        })
+
+        local attachCount = 0
+        local function updateTitleWidth()
+            titleLabel.Size = UDim2.new(1, -(56 + attachCount * 46), 0, hasDesc and 17 or 40)
+        end
+
         local function setValue(newVal, silent, animated)
             local b = newVal == true
             value = b
             renderState(animated ~= false)
-            if ctx.Flags and options.Flag then
-                ctx.Flags[options.Flag] = value
-            end
+            Helpers.EmitFlag(ctx, options.Flag, value)
             if not silent then
                 Services.SpawnCallback(options.Callback, ctx.OnError, value)
             end
@@ -3583,6 +4082,181 @@ __AkyrisModules["components/Basic"] = function(require)
             end,
         }
 
+        -- Inline Keybind pill attached directly to this Toggle row!
+        function api:AddKeybind(kbOpts)
+            kbOpts = kbOpts or {}
+            attachCount += 1
+            updateTitleWidth()
+            local bound = kbOpts.Default or Enum.KeyCode.None
+            local mode = kbOpts.Mode or "Toggle"
+            local listening = false
+            local hudId = tostring(kbOpts.Flag or (options.Name or "Toggle")) .. "_inline_kb"
+
+            local function keyLabelText(k)
+                if typeof(k) == "EnumItem" then
+                    if k == Enum.KeyCode.None then return "None" end
+                    return k.Name:gsub("RightControl", "RCtrl"):gsub("LeftControl", "LCtrl"):gsub("RightShift", "RShift"):gsub("LeftShift", "LShift"):gsub("MouseButton", "MB")
+                end
+                return tostring(k or "None")
+            end
+
+            local pill = Services.Create("TextButton", {
+                BackgroundColor3 = themeMgr.Current.Input,
+                Size = UDim2.fromOffset(0, 20),
+                AutomaticSize = Enum.AutomaticSize.X,
+                Font = Enum.Font.GothamBold,
+                Text = keyLabelText(bound),
+                TextSize = 10,
+                TextColor3 = themeMgr.Current.TextMuted,
+                AutoButtonColor = false,
+                LayoutOrder = attachCount,
+                ZIndex = 7,
+                Parent = attachStrip,
+            }, {
+                Services.Corner(5),
+                Services.Padding(0, 6, 0, 6),
+            })
+            themeMgr:Bind(pill, "BackgroundColor3", "Input")
+            local pStroke = Services.Stroke(themeMgr.Current.Border, 1, 0.86)
+            pStroke.Parent = pill
+
+            if ctx.KeybindHUD then
+                ctx.KeybindHUD:Register(hudId, options.Name or "Toggle", bound, mode, value)
+            end
+
+            local function setKey(newKey, silent)
+                bound = newKey or Enum.KeyCode.None
+                pill.Text = keyLabelText(bound)
+                Helpers.EmitFlag(ctx, kbOpts.Flag, bound)
+                if ctx.KeybindHUD then
+                    ctx.KeybindHUD:Update(hudId, bound, value)
+                end
+                if not silent then
+                    Services.SpawnCallback(kbOpts.ChangedCallback, ctx.OnError, bound)
+                end
+            end
+
+            pill.MouseButton1Click:Connect(function()
+                if listening then return end
+                listening = true
+                pill.Text = "..."
+                Animation.Tween(pStroke, { Color = themeMgr.Current.Accent, Transparency = 0.1 }, "Fast")
+            end)
+
+            ctx.Maid:Connect(UIS.InputBegan, function(input, gameProcessed)
+                if listening then
+                    if input.KeyCode == Enum.KeyCode.Escape then
+                        listening = false
+                        pill.Text = keyLabelText(bound)
+                    elseif input.KeyCode == Enum.KeyCode.Backspace then
+                        listening = false
+                        setKey(Enum.KeyCode.None, false)
+                    elseif input.UserInputType == Enum.UserInputType.Keyboard and input.KeyCode ~= Enum.KeyCode.Unknown then
+                        listening = false
+                        setKey(input.KeyCode, false)
+                    elseif input.UserInputType == Enum.UserInputType.MouseButton2 or input.UserInputType == Enum.UserInputType.MouseButton3 then
+                        listening = false
+                        setKey(input.UserInputType, false)
+                    end
+                    if not listening then
+                        Animation.Tween(pStroke, { Color = themeMgr.Current.Border, Transparency = 0.86 }, "Fast")
+                    end
+                    return
+                end
+                if gameProcessed or bound == Enum.KeyCode.None then return end
+                if input.KeyCode == bound or input.UserInputType == bound then
+                    if mode == "Hold" then
+                        setValue(true, false, true)
+                    else
+                        setValue(not value, false, true)
+                    end
+                    if ctx.KeybindHUD then
+                        ctx.KeybindHUD:Update(hudId, bound, value)
+                    end
+                end
+            end)
+
+            ctx.Maid:Connect(UIS.InputEnded, function(input)
+                if mode == "Hold" and bound ~= Enum.KeyCode.None and (input.KeyCode == bound or input.UserInputType == bound) then
+                    setValue(false, false, true)
+                    if ctx.KeybindHUD then
+                        ctx.KeybindHUD:Update(hudId, bound, false)
+                    end
+                end
+            end)
+
+            if kbOpts.Flag and ctx.Config then
+                ctx.Config:Register(kbOpts.Flag, {
+                    Type = "Keybind",
+                    Get = function() return bound end,
+                    Set = function(k, s) setKey(k, s) end,
+                })
+            end
+
+            return {
+                Get = function() return bound end,
+                Set = function(_, k, s) setKey(k, s) end,
+            }
+        end
+
+        -- Inline Color swatch attached directly to this Toggle row!
+        function api:AddColorPicker(cpOpts)
+            cpOpts = cpOpts or {}
+            attachCount += 1
+            updateTitleWidth()
+            local presets = cpOpts.Presets or {
+                Color3.fromRGB(139, 92, 246),
+                Color3.fromRGB(56, 189, 248),
+                Color3.fromRGB(52, 211, 153),
+                Color3.fromRGB(251, 191, 36),
+                Color3.fromRGB(244, 63, 94),
+                Color3.fromRGB(255, 255, 255),
+            }
+            local col = typeof(cpOpts.Default) == "Color3" and cpOpts.Default or presets[1]
+            local presetIdx = 1
+
+            local swatch = Services.Create("TextButton", {
+                BackgroundColor3 = col,
+                Size = UDim2.fromOffset(20, 20),
+                Text = "",
+                AutoButtonColor = false,
+                LayoutOrder = attachCount,
+                ZIndex = 7,
+                Parent = attachStrip,
+            }, {
+                Services.Corner(6),
+            })
+            Services.Stroke(Color3.fromRGB(255, 255, 255), 1, 0.55).Parent = swatch
+
+            local function setColor(newCol, silent)
+                if typeof(newCol) ~= "Color3" then return end
+                col = newCol
+                swatch.BackgroundColor3 = col
+                Helpers.EmitFlag(ctx, cpOpts.Flag, col)
+                if not silent then
+                    Services.SpawnCallback(cpOpts.Callback, ctx.OnError, col)
+                end
+            end
+
+            swatch.MouseButton1Click:Connect(function()
+                presetIdx = (presetIdx % #presets) + 1
+                setColor(presets[presetIdx], false)
+            end)
+
+            if cpOpts.Flag and ctx.Config then
+                ctx.Config:Register(cpOpts.Flag, {
+                    Type = "ColorPicker",
+                    Get = function() return col end,
+                    Set = function(c, s) setColor(c, s) end,
+                })
+            end
+
+            return {
+                Get = function() return col end,
+                Set = function(_, c, s) setColor(c, s) end,
+            }
+        end
+
         if options.Flag and ctx.Config then
             ctx.Config:Register(options.Flag, {
                 Type = "Toggle",
@@ -3597,6 +4271,8 @@ __AkyrisModules["components/Basic"] = function(require)
             Frame = card,
             Flag = options.Flag,
             Value = value,
+            Tooltip = options.Tooltip,
+            DependsOn = options.DependsOn,
             API = api,
         })
 
@@ -3613,35 +4289,22 @@ end
 -- ── Module: components/Interactive ─────────────────────────────────────────
 __AkyrisModules["components/Interactive"] = function(require)
     --[[
-        Akyris UI — Interactive Components
-        Provides Slider (smooth scrub + floating live value tooltip + editable box),
-        Dropdown (single & multi-select + live search + dynamic Refresh), Input,
-        Keybind (keyboard + mouse + Hold/Toggle/Always), and full HSV ColorPicker.
+        Akyris Hub UI — Interactive Components (Private / Internal)
+        Provides Slider (smooth scrub + floating tooltip + editable box), Dropdown
+        (single & multi-select + live search + Refresh), Input, Keybind (wired to
+        KeybindHUD), and HSV ColorPicker (with optional Alpha bar & preset swatches).
     ]]
 
     local Services = require("core/Services")
     local Animation = require("core/Animation")
     local Icons = require("core/Icons")
+    local Helpers = require("components/Helpers")
 
     local Interactive = {}
     local UIS = Services.UserInputService
 
     local function registerElement(ctx, meta)
-        table.insert(ctx.SearchIndex, {
-            Name = meta.Name or "",
-            Description = meta.Description or "",
-            Tab = ctx.Tab,
-            Frame = meta.Frame,
-            Section = ctx.SectionName or "",
-        })
-        if meta.Flag and meta.Flag ~= "" then
-            if ctx.Elements then
-                ctx.Elements[meta.Flag] = meta.API
-            end
-            if ctx.Flags and meta.Value ~= nil then
-                ctx.Flags[meta.Flag] = meta.Value
-            end
-        end
+        Helpers.RegisterElement(ctx, meta)
     end
 
     local function isPointerDown(input)
@@ -3842,9 +4505,7 @@ __AkyrisModules["components/Interactive"] = function(require)
             else
                 pctSpring:Snap(pct)
             end
-            if ctx.Flags and options.Flag then
-                ctx.Flags[options.Flag] = value
-            end
+            Helpers.EmitFlag(ctx, options.Flag, value)
             if not silent and changed then
                 Services.SpawnCallback(options.Callback, ctx.OnError, value)
             end
@@ -3924,6 +4585,8 @@ __AkyrisModules["components/Interactive"] = function(require)
             Frame = card,
             Flag = options.Flag,
             Value = value,
+            Tooltip = options.Tooltip,
+            DependsOn = options.DependsOn,
             API = api,
         })
         return api
@@ -4138,9 +4801,7 @@ __AkyrisModules["components/Interactive"] = function(require)
         end
 
         local function emitSelection(silent)
-            if ctx.Flags and options.Flag then
-                ctx.Flags[options.Flag] = multi and table.clone(selected) or selected
-            end
+            Helpers.EmitFlag(ctx, options.Flag, multi and table.clone(selected) or selected)
             if not silent then
                 if multi then
                     local arr = {}
@@ -4322,6 +4983,8 @@ __AkyrisModules["components/Interactive"] = function(require)
             Frame = card,
             Flag = options.Flag,
             Value = multi and table.clone(selected) or selected,
+            Tooltip = options.Tooltip,
+            DependsOn = options.DependsOn,
             API = api,
         })
         return api
@@ -4404,9 +5067,7 @@ __AkyrisModules["components/Interactive"] = function(require)
             end
             value = str
             box.Text = str
-            if ctx.Flags and options.Flag then
-                ctx.Flags[options.Flag] = value
-            end
+            Helpers.EmitFlag(ctx, options.Flag, value)
             if not silent then
                 Services.SpawnCallback(options.Callback, ctx.OnError, value)
             end
@@ -4460,6 +5121,8 @@ __AkyrisModules["components/Interactive"] = function(require)
             Frame = card,
             Flag = options.Flag,
             Value = value,
+            Tooltip = options.Tooltip,
+            DependsOn = options.DependsOn,
             API = api,
         })
         return api
@@ -4535,11 +5198,17 @@ __AkyrisModules["components/Interactive"] = function(require)
         local keyStroke = Services.Stroke(t.Border, 1, 0.85)
         keyStroke.Parent = keyBtn
 
+        local hudId = tostring(options.Flag or (options.Name or "Keybind")) .. "_kb"
+        if ctx.KeybindHUD then
+            ctx.KeybindHUD:Register(hudId, options.Name or "Keybind", bound, mode, activeState)
+        end
+
         local function setKey(newKey, silent)
             bound = newKey or Enum.KeyCode.None
             keyBtn.Text = keyName(bound)
-            if ctx.Flags and options.Flag then
-                ctx.Flags[options.Flag] = bound
+            Helpers.EmitFlag(ctx, options.Flag, bound)
+            if ctx.KeybindHUD then
+                ctx.KeybindHUD:Update(hudId, bound, activeState)
             end
             if not silent then
                 Services.SpawnCallback(options.ChangedCallback, ctx.OnError, bound)
@@ -4588,11 +5257,13 @@ __AkyrisModules["components/Interactive"] = function(require)
             if matched then
                 if mode == "Hold" then
                     activeState = true
+                    if ctx.KeybindHUD then ctx.KeybindHUD:Update(hudId, bound, true) end
                     Services.SpawnCallback(options.Callback, ctx.OnError, true)
                 elseif mode == "Always" then
                     Services.SpawnCallback(options.Callback, ctx.OnError, true)
                 else
                     activeState = not activeState
+                    if ctx.KeybindHUD then ctx.KeybindHUD:Update(hudId, bound, activeState) end
                     Services.SpawnCallback(options.Callback, ctx.OnError, activeState)
                 end
             end
@@ -4603,6 +5274,7 @@ __AkyrisModules["components/Interactive"] = function(require)
                 if input.KeyCode == bound or input.UserInputType == bound then
                     if activeState then
                         activeState = false
+                        if ctx.KeybindHUD then ctx.KeybindHUD:Update(hudId, bound, false) end
                         Services.SpawnCallback(options.Callback, ctx.OnError, false)
                     end
                 end
@@ -4631,6 +5303,8 @@ __AkyrisModules["components/Interactive"] = function(require)
             Frame = card,
             Flag = options.Flag,
             Value = bound,
+            Tooltip = options.Tooltip,
+            DependsOn = options.DependsOn,
             API = api,
         })
         return api
@@ -4644,9 +5318,21 @@ __AkyrisModules["components/Interactive"] = function(require)
         local themeMgr = ctx.Theme
         local t = themeMgr.Current
         local color = typeof(options.Default) == "Color3" and options.Default or Color3.fromRGB(139, 92, 246)
+        local hasAlpha = options.Alpha == true
+        local alpha = Services.Clamp(tonumber(options.DefaultAlpha) or 1, 0, 1)
+        local presetColors = options.Presets or {
+            Color3.fromRGB(139, 92, 246),
+            Color3.fromRGB(56, 189, 248),
+            Color3.fromRGB(52, 211, 153),
+            Color3.fromRGB(251, 191, 36),
+            Color3.fromRGB(244, 63, 94),
+            Color3.fromRGB(217, 70, 239),
+            Color3.fromRGB(255, 255, 255),
+        }
         local h, s, v = color:ToHSV()
         local expanded = false
         local rainbow = false
+        local expandedH = hasAlpha and 262 or 236
 
         local card = Services.Create("Frame", {
             Name = "ColorPicker_" .. tostring(options.Name or "Color"),
@@ -4715,7 +5401,7 @@ __AkyrisModules["components/Interactive"] = function(require)
         local body = Services.Create("Frame", {
             BackgroundTransparency = 1,
             Position = UDim2.fromOffset(0, 40),
-            Size = UDim2.new(1, 0, 0, 166),
+            Size = UDim2.new(1, 0, 0, expandedH - 40),
             Parent = card,
         }, {
             Services.Padding(2, 12, 12, 12),
@@ -4874,9 +5560,7 @@ __AkyrisModules["components/Interactive"] = function(require)
             hueCursor.Position = UDim2.new(0.5, 0, h, 0)
             hexBadge.Text = hex
             hexInput.Text = hex
-            if ctx.Flags and options.Flag then
-                ctx.Flags[options.Flag] = color
-            end
+            Helpers.EmitFlag(ctx, options.Flag, color)
             if not silent then
                 Services.SpawnCallback(options.Callback, ctx.OnError, color)
             end
@@ -4956,15 +5640,111 @@ __AkyrisModules["components/Interactive"] = function(require)
             end
         end)
 
+        -- Preset swatches strip
+        local presetRow = Services.Create("Frame", {
+            BackgroundTransparency = 1,
+            Position = UDim2.fromOffset(0, hasAlpha and 182 or 158),
+            Size = UDim2.new(1, 0, 0, 20),
+            Parent = body,
+        }, {
+            Services.ListLayout(6, Enum.FillDirection.Horizontal, Enum.HorizontalAlignment.Left, Enum.VerticalAlignment.Center),
+        })
+
+        for idx, pCol in ipairs(presetColors) do
+            local dot = Services.Create("TextButton", {
+                BackgroundColor3 = pCol,
+                Size = UDim2.fromOffset(18, 18),
+                Text = "",
+                AutoButtonColor = false,
+                LayoutOrder = idx,
+                Parent = presetRow,
+            }, {
+                Services.Corner(99),
+            })
+            Services.Stroke(Color3.fromRGB(255, 255, 255), 1, 0.72).Parent = dot
+            dot.MouseButton1Click:Connect(function()
+                rainbow = false
+                h, s, v = pCol:ToHSV()
+                applyColor(false)
+            end)
+        end
+
+        -- Optional Alpha / Opacity bar
+        local alphaFill, alphaThumb
+        if hasAlpha then
+            local alphaBar = Services.Create("TextButton", {
+                Position = UDim2.fromOffset(0, 158),
+                Size = UDim2.new(1, 0, 0, 14),
+                BackgroundColor3 = t.Input,
+                Text = "",
+                AutoButtonColor = false,
+                BorderSizePixel = 0,
+                ClipsDescendants = true,
+                Parent = body,
+            }, {
+                Services.Corner(99),
+            })
+            alphaFill = Services.Create("Frame", {
+                Size = UDim2.fromScale(alpha, 1),
+                BackgroundColor3 = color,
+                BorderSizePixel = 0,
+                Parent = alphaBar,
+            }, {
+                Services.Corner(99),
+            })
+            alphaThumb = Services.Create("Frame", {
+                AnchorPoint = Vector2.new(0.5, 0.5),
+                Position = UDim2.fromScale(alpha, 0.5),
+                Size = UDim2.fromOffset(10, 14),
+                BackgroundColor3 = Color3.fromRGB(255, 255, 255),
+                BorderSizePixel = 0,
+                ZIndex = 3,
+                Parent = alphaBar,
+            }, {
+                Services.Corner(4),
+            })
+            local dragAlpha = false
+            local function updateAlpha(pos)
+                local ap = alphaBar.AbsolutePosition
+                local as = alphaBar.AbsoluteSize
+                alpha = Services.Clamp((pos.X - ap.X) / math.max(1, as.X), 0, 1)
+                alphaFill.Size = UDim2.fromScale(alpha, 1)
+                alphaFill.BackgroundColor3 = color
+                alphaThumb.Position = UDim2.fromScale(alpha, 0.5)
+                swatch.BackgroundTransparency = 1 - alpha
+                Services.SpawnCallback(options.Callback, ctx.OnError, color, alpha)
+            end
+            alphaBar.InputBegan:Connect(function(inp)
+                if isPointerDown(inp) then
+                    dragAlpha = true
+                    updateAlpha(inp.Position)
+                end
+            end)
+            ctx.Maid:Connect(UIS.InputChanged, function(inp)
+                if dragAlpha and isPointerMove(inp) then updateAlpha(inp.Position) end
+            end)
+            ctx.Maid:Connect(UIS.InputEnded, function(inp)
+                if isPointerDown(inp) then dragAlpha = false end
+            end)
+        end
+
         headerBtn.MouseButton1Click:Connect(function()
             expanded = not expanded
-            heightSpring:SetTarget(expanded and 206 or 40)
+            heightSpring:SetTarget(expanded and expandedH or 40)
             Animation.Tween(stroke, { Transparency = expanded and themeMgr.Current.BorderStrongTransparency or themeMgr.Current.BorderTransparency }, "Fast")
         end)
 
         local api = {
             Instance = card,
-            Get = function() return color end,
+            Get = function() return color, alpha end,
+            GetAlpha = function() return alpha end,
+            SetAlpha = function(_, a, silent)
+                alpha = Services.Clamp(tonumber(a) or 1, 0, 1)
+                swatch.BackgroundTransparency = 1 - alpha
+                if not silent then
+                    Services.SpawnCallback(options.Callback, ctx.OnError, color, alpha)
+                end
+            end,
             Set = function(_, newColor, silent)
                 if typeof(newColor) == "Color3" then
                     h, s, v = newColor:ToHSV()
@@ -4988,6 +5768,8 @@ __AkyrisModules["components/Interactive"] = function(require)
             Frame = card,
             Flag = options.Flag,
             Value = color,
+            Tooltip = options.Tooltip,
+            DependsOn = options.DependsOn,
             API = api,
         })
         return api
@@ -4996,13 +5778,473 @@ __AkyrisModules["components/Interactive"] = function(require)
     return Interactive
 end
 
+-- ── Module: components/Extras ─────────────────────────────────────────
+__AkyrisModules["components/Extras"] = function(require)
+    --[[
+        Akyris Hub UI — Extra Telemetry & Navigation Components (Private / Internal)
+        Provides ProgressBar (spring gradient bar), StatCard (live KPI tile),
+        and Segmented control (sliding pill selector).
+    ]]
+
+    local Services = require("core/Services")
+    local Animation = require("core/Animation")
+    local Icons = require("core/Icons")
+    local Helpers = require("components/Helpers")
+
+    local Extras = {}
+
+    --------------------------------------------------------------------------------
+    -- PROGRESS BAR (Spring-animated gradient telemetry bar)
+    --------------------------------------------------------------------------------
+    function Extras.AddProgressBar(container, ctx, options)
+        options = options or {}
+        local themeMgr = ctx.Theme
+        local t = themeMgr.Current
+        local maxVal = math.max(0.0001, tonumber(options.Max) or 100)
+        local value = Services.Clamp(tonumber(options.Value or options.Default) or 0, 0, maxVal)
+        local suffix = tostring(options.Suffix or "")
+        local showPercent = options.ShowPercent ~= false
+        local customColor = options.Color
+
+        local card = Services.Create("Frame", {
+            Name = "ProgressBar_" .. tostring(options.Name or "Progress"),
+            BackgroundColor3 = t.SurfaceElevated,
+            BorderSizePixel = 0,
+            Size = UDim2.new(1, 0, 0, 48),
+            LayoutOrder = ctx.NextOrder(),
+            Parent = container,
+        }, {
+            Services.Corner(10),
+            Services.Padding(9, 12, 10, 12),
+        })
+        themeMgr:Bind(card, "BackgroundColor3", "SurfaceElevated")
+        Services.Stroke(t.Border, 1, t.BorderTransparency).Parent = card
+
+        local top = Services.Create("Frame", {
+            BackgroundTransparency = 1,
+            Size = UDim2.new(1, 0, 0, 16),
+            Parent = card,
+        })
+
+        local titleLabel = Services.Create("TextLabel", {
+            BackgroundTransparency = 1,
+            Size = UDim2.new(1, -90, 1, 0),
+            Font = Enum.Font.GothamSemibold,
+            Text = tostring(options.Name or "Progress"),
+            TextSize = 12,
+            TextColor3 = t.Text,
+            TextXAlignment = Enum.TextXAlignment.Left,
+            TextTruncate = Enum.TextTruncate.AtEnd,
+            Parent = top,
+        })
+        themeMgr:Bind(titleLabel, "TextColor3", "Text")
+
+        local function formatReadout(v, m, override)
+            if override ~= nil then
+                return tostring(override)
+            end
+            if showPercent then
+                return string.format("%d%%", math.floor((v / m) * 100 + 0.5))
+            end
+            return tostring(Services.Round(v, 1)) .. " / " .. tostring(Services.Round(m, 1)) .. suffix
+        end
+
+        local readout = Services.Create("TextLabel", {
+            BackgroundTransparency = 1,
+            AnchorPoint = Vector2.new(1, 0),
+            Position = UDim2.fromScale(1, 0),
+            Size = UDim2.fromOffset(88, 16),
+            Font = Enum.Font.GothamBold,
+            Text = formatReadout(value, maxVal, options.Text),
+            TextSize = 11,
+            TextColor3 = customColor or t.Accent,
+            TextXAlignment = Enum.TextXAlignment.Right,
+            Parent = top,
+        })
+        if not customColor then
+            themeMgr:Bind(readout, "TextColor3", "Accent")
+        end
+
+        local track = Services.Create("Frame", {
+            AnchorPoint = Vector2.new(0, 1),
+            Position = UDim2.fromScale(0, 1),
+            Size = UDim2.new(1, 0, 0, 7),
+            BackgroundColor3 = t.Input,
+            BorderSizePixel = 0,
+            ClipsDescendants = true,
+            Parent = card,
+        }, {
+            Services.Corner(99),
+        })
+        themeMgr:Bind(track, "BackgroundColor3", "Input")
+
+        local initPct = Services.Clamp(value / maxVal, 0, 1)
+        local fill = Services.Create("Frame", {
+            Size = UDim2.fromScale(initPct, 1),
+            BackgroundColor3 = customColor or t.Accent,
+            BorderSizePixel = 0,
+            Parent = track,
+        }, {
+            Services.Corner(99),
+        })
+
+        if not customColor then
+            local grad = Services.Create("UIGradient", {
+                Color = ColorSequence.new({
+                    ColorSequenceKeypoint.new(0, t.Accent),
+                    ColorSequenceKeypoint.new(1, t.AccentSecondary),
+                }),
+                Parent = fill,
+            })
+            themeMgr:Listen(function(cur)
+                fill.BackgroundColor3 = cur.Accent
+                grad.Color = ColorSequence.new({
+                    ColorSequenceKeypoint.new(0, cur.Accent),
+                    ColorSequenceKeypoint.new(1, cur.AccentSecondary),
+                })
+            end)
+        end
+
+        local spring = Animation.Spring.new(initPct, 280, 26, function(p)
+            fill.Size = UDim2.fromScale(Services.Clamp(p, 0, 1), 1)
+        end)
+        ctx.Maid:Give(spring)
+
+        local api = {
+            Instance = card,
+            Get = function() return value, maxVal end,
+            Set = function(_, newVal, newMax, customText)
+                if newMax ~= nil then
+                    maxVal = math.max(0.0001, tonumber(newMax) or maxVal)
+                end
+                value = Services.Clamp(tonumber(newVal) or 0, 0, maxVal)
+                readout.Text = formatReadout(value, maxVal, customText)
+                spring:SetTarget(value / maxVal)
+            end,
+            SetColor = function(_, col)
+                if typeof(col) == "Color3" then
+                    fill.BackgroundColor3 = col
+                    readout.TextColor3 = col
+                end
+            end,
+            SetVisible = function(_, vis)
+                card.Visible = vis ~= false
+            end,
+        }
+
+        Helpers.RegisterElement(ctx, {
+            Name = options.Name or "Progress Bar",
+            Description = "Live progress indicator",
+            Frame = card,
+            Flag = options.Flag,
+            Value = value,
+            Tooltip = options.Tooltip,
+            DependsOn = options.DependsOn,
+            API = api,
+        })
+        return api
+    end
+
+    --------------------------------------------------------------------------------
+    -- STAT CARD (Live KPI Telemetry Card)
+    --------------------------------------------------------------------------------
+    function Extras.AddStatCard(container, ctx, options)
+        options = options or {}
+        local themeMgr = ctx.Theme
+        local t = themeMgr.Current
+        local accentCol = options.Color or t.Accent
+
+        local card = Services.Create("Frame", {
+            Name = "StatCard_" .. tostring(options.Name or "Stat"),
+            BackgroundColor3 = t.SurfaceElevated,
+            BorderSizePixel = 0,
+            Size = UDim2.new(1, 0, 0, 62),
+            LayoutOrder = ctx.NextOrder(),
+            Parent = container,
+        }, {
+            Services.Corner(10),
+            Services.Padding(10, 12, 10, 12),
+        })
+        themeMgr:Bind(card, "BackgroundColor3", "SurfaceElevated")
+        Services.Stroke(t.Border, 1, t.BorderTransparency).Parent = card
+
+        local leftOffset = 0
+        if options.Icon then
+            local iconBox = Services.Create("Frame", {
+                AnchorPoint = Vector2.new(0, 0.5),
+                Position = UDim2.new(0, 0, 0.5, 0),
+                Size = UDim2.fromOffset(36, 36),
+                BackgroundColor3 = accentCol,
+                BackgroundTransparency = 0.85,
+                Parent = card,
+            }, {
+                Services.Corner(9),
+            })
+            Services.Stroke(accentCol, 1, 0.65).Parent = iconBox
+            local ico = Icons.Render(iconBox, options.Icon, accentCol, 16, 3)
+            if not options.Color then
+                themeMgr:Bind(iconBox, "BackgroundColor3", "Accent")
+                if ico and ico:IsA("TextLabel") then
+                    themeMgr:Bind(ico, "TextColor3", "Accent")
+                end
+            end
+            leftOffset = 48
+        end
+
+        local titleLabel = Services.Create("TextLabel", {
+            BackgroundTransparency = 1,
+            Position = UDim2.fromOffset(leftOffset, 2),
+            Size = UDim2.new(1, -leftOffset - 64, 0, 14),
+            Font = Enum.Font.GothamMedium,
+            Text = tostring(options.Name or "Metric"),
+            TextSize = 11,
+            TextColor3 = t.TextDim,
+            TextXAlignment = Enum.TextXAlignment.Left,
+            TextTruncate = Enum.TextTruncate.AtEnd,
+            Parent = card,
+        })
+        themeMgr:Bind(titleLabel, "TextColor3", "TextDim")
+
+        local valLabel = Services.Create("TextLabel", {
+            BackgroundTransparency = 1,
+            Position = UDim2.fromOffset(leftOffset, 18),
+            Size = UDim2.new(1, -leftOffset - 64, 0, 24),
+            Font = Enum.Font.GothamBold,
+            Text = tostring(options.Value or "0"),
+            TextSize = 20,
+            TextColor3 = t.Text,
+            TextXAlignment = Enum.TextXAlignment.Left,
+            TextTruncate = Enum.TextTruncate.AtEnd,
+            Parent = card,
+        })
+        themeMgr:Bind(valLabel, "TextColor3", "Text")
+
+        local deltaBadge = Services.Create("TextLabel", {
+            AnchorPoint = Vector2.new(1, 0.5),
+            Position = UDim2.new(1, 0, 0.5, 0),
+            Size = UDim2.fromOffset(0, 20),
+            AutomaticSize = Enum.AutomaticSize.X,
+            BackgroundColor3 = options.DeltaColor or t.Success,
+            BackgroundTransparency = 0.84,
+            Font = Enum.Font.GothamBold,
+            Text = options.Delta and tostring(options.Delta) or "",
+            TextSize = 10,
+            TextColor3 = options.DeltaColor or t.Success,
+            Visible = options.Delta ~= nil and options.Delta ~= "",
+            Parent = card,
+        }, {
+            Services.Corner(6),
+            Services.Padding(0, 7, 0, 7),
+        })
+
+        local api = {
+            Instance = card,
+            Set = function(_, newValue, newDelta, deltaColor)
+                if newValue ~= nil then
+                    valLabel.Text = tostring(newValue)
+                end
+                if newDelta ~= nil then
+                    deltaBadge.Text = tostring(newDelta)
+                    deltaBadge.Visible = newDelta ~= ""
+                    if deltaColor then
+                        deltaBadge.BackgroundColor3 = deltaColor
+                        deltaBadge.TextColor3 = deltaColor
+                    end
+                end
+            end,
+            SetTitle = function(_, txt)
+                titleLabel.Text = tostring(txt or "")
+            end,
+            SetVisible = function(_, vis)
+                card.Visible = vis ~= false
+            end,
+        }
+
+        Helpers.RegisterElement(ctx, {
+            Name = options.Name or "Stat Card",
+            Description = "Live KPI readout",
+            Frame = card,
+            Flag = options.Flag,
+            Value = options.Value,
+            Tooltip = options.Tooltip,
+            DependsOn = options.DependsOn,
+            API = api,
+        })
+        return api
+    end
+
+    --------------------------------------------------------------------------------
+    -- SEGMENTED CONTROL (Animated sliding pill selector)
+    --------------------------------------------------------------------------------
+    function Extras.AddSegmented(container, ctx, options)
+        options = options or {}
+        local themeMgr = ctx.Theme
+        local t = themeMgr.Current
+        local items = table.clone(options.Options or { "Option A", "Option B" })
+        if #items == 0 then
+            items = { "Default" }
+        end
+        local count = #items
+        local selectedIdx = 1
+        if options.Default ~= nil then
+            for i, item in ipairs(items) do
+                if tostring(item) == tostring(options.Default) or i == options.Default then
+                    selectedIdx = i
+                    break
+                end
+            end
+        end
+        local value = tostring(items[selectedIdx])
+
+        local hasTitle = options.Name and options.Name ~= ""
+        local wrap = Services.Create("Frame", {
+            Name = "Segmented_" .. tostring(options.Name or "Seg"),
+            BackgroundTransparency = 1,
+            Size = UDim2.new(1, 0, 0, hasTitle and 56 or 34),
+            LayoutOrder = ctx.NextOrder(),
+            Parent = container,
+        })
+
+        if hasTitle then
+            local titleLbl = Services.Create("TextLabel", {
+                BackgroundTransparency = 1,
+                Size = UDim2.new(1, 0, 0, 18),
+                Font = Enum.Font.GothamSemibold,
+                Text = tostring(options.Name),
+                TextSize = 12,
+                TextColor3 = t.Text,
+                TextXAlignment = Enum.TextXAlignment.Left,
+                Parent = wrap,
+            })
+            themeMgr:Bind(titleLbl, "TextColor3", "Text")
+        end
+
+        local track = Services.Create("Frame", {
+            AnchorPoint = Vector2.new(0, 1),
+            Position = UDim2.fromScale(0, 1),
+            Size = UDim2.new(1, 0, 0, 34),
+            BackgroundColor3 = t.Input,
+            BorderSizePixel = 0,
+            ClipsDescendants = true,
+            Parent = wrap,
+        }, {
+            Services.Corner(9),
+            Services.Padding(3, 3, 3, 3),
+        })
+        themeMgr:Bind(track, "BackgroundColor3", "Input")
+        Services.Stroke(t.Border, 1, 0.90).Parent = track
+
+        local pill = Services.Create("Frame", {
+            Name = "ActivePill",
+            Size = UDim2.new(1 / count, 0, 1, 0),
+            Position = UDim2.fromScale((selectedIdx - 1) / count, 0),
+            BackgroundColor3 = t.Accent,
+            BorderSizePixel = 0,
+            ZIndex = 2,
+            Parent = track,
+        }, {
+            Services.Corner(7),
+        })
+        themeMgr:Bind(pill, "BackgroundColor3", "Accent")
+
+        local pillSpring = Animation.Spring.new((selectedIdx - 1) / count, 380, 28, function(xScale)
+            pill.Position = UDim2.fromScale(xScale, 0)
+        end)
+        ctx.Maid:Give(pillSpring)
+
+        local btns = {}
+        local function updateVisuals(silent)
+            local cur = themeMgr.Current
+            for i, b in ipairs(btns) do
+                Animation.Tween(b, {
+                    TextColor3 = (i == selectedIdx) and Color3.fromRGB(255, 255, 255) or cur.TextMuted,
+                }, "Fast")
+            end
+            pillSpring:SetTarget((selectedIdx - 1) / count)
+            value = tostring(items[selectedIdx])
+            Helpers.EmitFlag(ctx, options.Flag, value)
+            if not silent then
+                Services.SpawnCallback(options.Callback, ctx.OnError, value, selectedIdx)
+            end
+        end
+
+        for i, item in ipairs(items) do
+            local btn = Services.Create("TextButton", {
+                BackgroundTransparency = 1,
+                Position = UDim2.fromScale((i - 1) / count, 0),
+                Size = UDim2.new(1 / count, 0, 1, 0),
+                Font = Enum.Font.GothamSemibold,
+                Text = tostring(item),
+                TextSize = 11,
+                TextColor3 = (i == selectedIdx) and Color3.fromRGB(255, 255, 255) or t.TextMuted,
+                AutoButtonColor = false,
+                ZIndex = 3,
+                Parent = track,
+            })
+            btn.MouseButton1Click:Connect(function()
+                if selectedIdx ~= i then
+                    selectedIdx = i
+                    updateVisuals(false)
+                end
+            end)
+            table.insert(btns, btn)
+        end
+
+        themeMgr:Listen(function(cur)
+            for i, b in ipairs(btns) do
+                b.TextColor3 = (i == selectedIdx) and Color3.fromRGB(255, 255, 255) or cur.TextMuted
+            end
+        end)
+
+        local api = {
+            Instance = wrap,
+            Get = function() return value, selectedIdx end,
+            Set = function(_, valOrIdx, silent)
+                for i, item in ipairs(items) do
+                    if tostring(item) == tostring(valOrIdx) or i == valOrIdx then
+                        selectedIdx = i
+                        updateVisuals(silent)
+                        return
+                    end
+                end
+            end,
+            SetVisible = function(_, vis)
+                wrap.Visible = vis ~= false
+            end,
+        }
+
+        if options.Flag and ctx.Config then
+            ctx.Config:Register(options.Flag, {
+                Type = "Segmented",
+                Get = function() return value end,
+                Set = function(v, silent) api:Set(v, silent) end,
+            })
+        end
+
+        Helpers.RegisterElement(ctx, {
+            Name = options.Name or "Segmented",
+            Description = table.concat(items, " / "),
+            Frame = wrap,
+            Flag = options.Flag,
+            Value = value,
+            Tooltip = options.Tooltip,
+            DependsOn = options.DependsOn,
+            API = api,
+        })
+        return api
+    end
+
+    return Extras
+end
+
 -- ── Module: Akyris ─────────────────────────────────────────
 __AkyrisModules["Akyris"] = function(require)
     --[[
         ╔══════════════════════════════════════════════════════════════╗
-        ║                         AKYRIS UI                            ║
-        ║      Ultra-Smooth, Glassmorphic Roblox Luau UI Library       ║
-        ║                      Version 2.0.0                           ║
+        ║                       AKYRIS HUB UI                          ║
+        ║        Private Internal Roblox Luau UI Library               ║
+        ║            Exclusively for Akyris Hub (Not Public)           ║
+        ║                      Version 2.1.0                           ║
         ╚══════════════════════════════════════════════════════════════╝
     ]]
 
@@ -5014,11 +6256,14 @@ __AkyrisModules["Akyris"] = function(require)
     local Config = require("features/Config")
     local Notify = require("features/Notify")
     local KeySystem = require("features/KeySystem")
+    local Tooltip = require("features/Tooltip")
+    local KeybindHUD = require("features/KeybindHUD")
     local Basic = require("components/Basic")
     local Interactive = require("components/Interactive")
+    local Extras = require("components/Extras")
 
     local Akyris = {
-        Version = "2.0.0",
+        Version = "2.1.0",
         Themes = Themes.Presets,
         ThemeOrder = Themes.Order,
         Flags = {},
@@ -5056,10 +6301,10 @@ __AkyrisModules["Akyris"] = function(require)
         local themeMgr = Themes.CreateManager(options.Theme or "Obsidian Glass")
         maid:Give(themeMgr)
 
-        local configFolder = options.ConfigFolder or ("AkyrisUI/" .. tostring(options.Name or "Default"):gsub("[^%w%-%_]", ""))
+        local configFolder = options.ConfigFolder or ("AkyrisHub/" .. tostring(options.Name or "Hub"):gsub("[^%w%-%_]", ""))
         local configMgr = Config.new(configFolder)
 
-        local titleText = tostring(options.Name or options.Title or "Akyris UI")
+        local titleText = tostring(options.Name or options.Title or "Akyris Hub")
         local subtitleText = tostring(options.Subtitle or ("v" .. Akyris.Version))
         local toggleKey = options.ToggleKey or Enum.KeyCode.RightShift
         local useBlur = options.Blur ~= false
@@ -5083,6 +6328,10 @@ __AkyrisModules["Akyris"] = function(require)
         maid:Give(screenGui)
 
         local notifyMgr = Notify.CreateManager(screenGui, themeMgr, maid)
+        local tooltipMgr = Tooltip.CreateManager(screenGui, themeMgr, maid)
+        local keybindHUD = KeybindHUD.CreateManager(screenGui, themeMgr, maid, options.KeybindHUD == true)
+        local flagChanged = Services.Signal.new()
+        maid:Give(flagChanged)
 
         -- Optional Key System Gate
         if type(options.KeySystem) == "table" and options.KeySystem.Enabled ~= false then
@@ -5138,6 +6387,9 @@ __AkyrisModules["Akyris"] = function(require)
             Theme = themeMgr,
             Config = configMgr,
             NotifyManager = notifyMgr,
+            TooltipManager = tooltipMgr,
+            KeybindHUD = keybindHUD,
+            OnFlagChanged = flagChanged,
             ScreenGui = screenGui,
             OnDestroy = Services.Signal.new(),
         }
@@ -5535,12 +6787,38 @@ __AkyrisModules["Akyris"] = function(require)
         })
         themeMgr:Bind(sidebarSep, "BackgroundColor3", "Border")
 
+        -- Collapsible sidebar rail toggle button
+        local sidebarCollapsed = false
+        local categories = {}
+        local railBtn = Services.Create("TextButton", {
+            Name = "RailToggle",
+            AnchorPoint = Vector2.new(1, 0),
+            Position = UDim2.new(1, -10, 0, 8),
+            Size = UDim2.fromOffset(24, 22),
+            BackgroundColor3 = themeMgr.Current.Surface,
+            BackgroundTransparency = 0.25,
+            Font = Enum.Font.GothamBold,
+            Text = "«",
+            TextSize = 13,
+            TextColor3 = themeMgr.Current.TextDim,
+            AutoButtonColor = false,
+            ZIndex = 16,
+            Parent = sidebar,
+        }, {
+            Services.Corner(6),
+        })
+        themeMgr:Bind(railBtn, "BackgroundColor3", "Surface")
+        themeMgr:Bind(railBtn, "TextColor3", "TextDim")
+        tooltipMgr:Attach(railBtn, function()
+            return sidebarCollapsed and "Expand sidebar" or "Collapse sidebar"
+        end)
+
         -- Tab list area
         local tabScroll = Services.Create("ScrollingFrame", {
             Name = "TabList",
             BackgroundTransparency = 1,
-            Position = UDim2.fromOffset(0, 10),
-            Size = UDim2.new(1, 0, 1, -72),
+            Position = UDim2.fromOffset(0, 34),
+            Size = UDim2.new(1, 0, 1, -96),
             ScrollBarThickness = 2,
             ScrollBarImageColor3 = themeMgr.Current.Accent,
             BorderSizePixel = 0,
@@ -5650,7 +6928,7 @@ __AkyrisModules["Akyris"] = function(require)
             Position = UDim2.fromOffset(48, 25),
             Size = UDim2.new(1, -54, 0, 14),
             Font = Enum.Font.Gotham,
-            Text = lp and ("@" .. lp.Name) or "Premium Member",
+            Text = lp and ("@" .. lp.Name) or "Akyris Hub Internal",
             TextSize = 10,
             TextColor3 = themeMgr.Current.TextDim,
             TextXAlignment = Enum.TextXAlignment.Left,
@@ -5672,6 +6950,37 @@ __AkyrisModules["Akyris"] = function(require)
             ZIndex = 12,
             Parent = main,
         })
+
+        local railSpring = Animation.Spring.new(sidebarW, 340, 30, function(w)
+            local wi = math.floor(w + 0.5)
+            sidebar.Size = UDim2.new(0, wi, 1, -topbarH)
+            contentHost.Position = UDim2.fromOffset(wi, topbarH)
+            contentHost.Size = UDim2.new(1, -wi, 1, -topbarH)
+        end)
+        maid:Give(railSpring)
+
+        local function applySidebarCollapsed(collapsed)
+            sidebarCollapsed = collapsed == true
+            railBtn.Text = sidebarCollapsed and "»" or "«"
+            railSpring:SetTarget(sidebarCollapsed and 58 or sidebarW)
+            for _, cat in ipairs(categories) do
+                cat.Visible = not sidebarCollapsed
+            end
+            for _, tb in ipairs(tabs) do
+                tb._title.Visible = not sidebarCollapsed
+                if tb._hasBadge then
+                    tb._badge.Visible = not sidebarCollapsed
+                end
+            end
+            pName.Visible = not sidebarCollapsed
+            pHandle.Visible = not sidebarCollapsed
+            profileCard.Size = sidebarCollapsed and UDim2.new(1, -12, 0, 48) or UDim2.new(1, -20, 0, 48)
+            profileCard.Position = sidebarCollapsed and UDim2.new(0, 6, 1, -10) or UDim2.new(0, 10, 1, -10)
+        end
+
+        railBtn.MouseButton1Click:Connect(function()
+            applySidebarCollapsed(not sidebarCollapsed)
+        end)
 
         -- Subtle resize corner grip
         local resizeGrip = Services.Create("TextButton", {
@@ -6053,8 +7362,16 @@ __AkyrisModules["Akyris"] = function(require)
                             selectTab(entry.Tab)
                         end
                         if entry.Frame then
-                            task.delay(0.18, function()
-                                Animation.PulseHighlight(entry.Frame, themeMgr.Current.Accent)
+                            task.delay(0.14, function()
+                                -- Smoothly auto-scroll target tab page to bring element into view
+                                local page = entry.Tab and entry.Tab._page
+                                if page and entry.Frame.AbsolutePosition and page.AbsolutePosition then
+                                    local targetY = math.max(0, page.CanvasPosition.Y + (entry.Frame.AbsolutePosition.Y - page.AbsolutePosition.Y) - 80)
+                                    Animation.Tween(page, { CanvasPosition = Vector2.new(0, targetY) }, 0.30, Enum.EasingStyle.Quint, Enum.EasingDirection.Out)
+                                end
+                                task.delay(0.10, function()
+                                    Animation.PulseHighlight(entry.Frame, themeMgr.Current.Accent)
+                                end)
                             end)
                         end
                     end)
@@ -6160,6 +7477,14 @@ __AkyrisModules["Akyris"] = function(require)
         function Window:SetAmbientGlow(enabled)
             ambientEnabled = enabled == true
             orbLayer.Visible = ambientEnabled
+        end
+
+        function Window:SetKeybindHUD(visible)
+            keybindHUD:SetVisible(visible == true)
+        end
+
+        function Window:SetSidebarCollapsed(collapsed)
+            applySidebarCollapsed(collapsed == true)
         end
 
         function Window:Notify(opts)
@@ -6334,6 +7659,7 @@ __AkyrisModules["Akyris"] = function(require)
                 Services.Padding(6, 0, 0, 8),
             })
             themeMgr:Bind(lbl, "TextColor3", "TextDim")
+            table.insert(categories, lbl)
             return lbl
         end
 
@@ -6552,6 +7878,7 @@ __AkyrisModules["Akyris"] = function(require)
                 _title = tabTitle,
                 _icon = tabIcon,
                 _badge = badge,
+                _hasBadge = tabOpts.Badge ~= nil,
                 _page = page,
                 _sectionCount = 0,
                 _defaultSection = nil,
@@ -6585,12 +7912,18 @@ __AkyrisModules["Akyris"] = function(require)
                 end
             end)
 
+            tooltipMgr:Attach(tabBtn, function()
+                return sidebarCollapsed and tabName or nil
+            end)
+
             function Tab:SetBadge(val)
                 if val == nil or val == "" then
+                    self._hasBadge = false
                     badge.Visible = false
                 else
+                    self._hasBadge = true
                     badge.Text = tostring(val)
-                    badge.Visible = true
+                    badge.Visible = not sidebarCollapsed
                 end
             end
 
@@ -6720,6 +8053,9 @@ __AkyrisModules["Akyris"] = function(require)
                     Config = configMgr,
                     Flags = flags,
                     Elements = elements,
+                    FlagChanged = flagChanged,
+                    Tooltip = tooltipMgr,
+                    KeybindHUD = keybindHUD,
                     Notify = notifyMgr,
                     Maid = maid,
                     SearchIndex = searchIndex,
@@ -6745,6 +8081,9 @@ __AkyrisModules["Akyris"] = function(require)
                 function Section:AddInput(o) return Interactive.AddInput(secBody, ctx, o) end
                 function Section:AddKeybind(o) return Interactive.AddKeybind(secBody, ctx, o) end
                 function Section:AddColorPicker(o) return Interactive.AddColorPicker(secBody, ctx, o) end
+                function Section:AddProgressBar(o) return Extras.AddProgressBar(secBody, ctx, o) end
+                function Section:AddStatCard(o) return Extras.AddStatCard(secBody, ctx, o) end
+                function Section:AddSegmented(o) return Extras.AddSegmented(secBody, ctx, o) end
 
                 return Section
             end
@@ -6767,6 +8106,9 @@ __AkyrisModules["Akyris"] = function(require)
             function Tab:AddInput(o) return ensureDefaultSection():AddInput(o) end
             function Tab:AddKeybind(o) return ensureDefaultSection():AddKeybind(o) end
             function Tab:AddColorPicker(o) return ensureDefaultSection():AddColorPicker(o) end
+            function Tab:AddProgressBar(o) return ensureDefaultSection():AddProgressBar(o) end
+            function Tab:AddStatCard(o) return ensureDefaultSection():AddStatCard(o) end
+            function Tab:AddSegmented(o) return ensureDefaultSection():AddSegmented(o) end
 
             table.insert(tabs, Tab)
             if #tabs == 1 then
@@ -6843,6 +8185,15 @@ __AkyrisModules["Akyris"] = function(require)
                 Flag = "_AkyrisWatermark",
                 Callback = function(v)
                     Window:SetWatermark(v)
+                end,
+            })
+            themeSec:AddToggle({
+                Name = "Show Keybinds HUD",
+                Description = "Floating overlay of active keybinds",
+                Default = keybindHUD:IsVisible(),
+                Flag = "_AkyrisKeybindHUD",
+                Callback = function(v)
+                    Window:SetKeybindHUD(v)
                 end,
             })
             themeSec:AddKeybind({
@@ -6944,6 +8295,19 @@ __AkyrisModules["Akyris"] = function(require)
                     })
                 end,
             })
+            cfgSec:AddButton({
+                Name = "Import JSON from Clipboard",
+                Icon = "load",
+                Callback = function()
+                    local ok, info = configMgr:ImportFromClipboard()
+                    notifyMgr:Push({
+                        Title = ok and "Config Imported" or "Import Failed",
+                        Content = ok and ("Applied " .. tostring(info) .. " settings from clipboard.") or tostring(info),
+                        Type = ok and "success" or "error",
+                        Duration = 3,
+                    })
+                end,
+            })
 
             cfgSec:AddButton({
                 Name = "Delete Config",
@@ -6964,7 +8328,7 @@ __AkyrisModules["Akyris"] = function(require)
 
             local sysSec = sTab:AddSection({ Name = "Session", Side = "Left" })
             sysSec:AddButton({
-                Name = "Hold to Unload Akyris UI",
+                Name = "Hold to Unload Akyris Hub",
                 Description = "Cleanly disconnects all listeners & removes UI",
                 Style = "danger",
                 HoldDuration = 1.0,

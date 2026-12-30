@@ -1,33 +1,20 @@
 --[[
-    Akyris UI — Interactive Components
-    Provides Slider (smooth scrub + floating live value tooltip + editable box),
-    Dropdown (single & multi-select + live search + dynamic Refresh), Input,
-    Keybind (keyboard + mouse + Hold/Toggle/Always), and full HSV ColorPicker.
+    Akyris Hub UI — Interactive Components (Private / Internal)
+    Provides Slider (smooth scrub + floating tooltip + editable box), Dropdown
+    (single & multi-select + live search + Refresh), Input, Keybind (wired to
+    KeybindHUD), and HSV ColorPicker (with optional Alpha bar & preset swatches).
 ]]
 
 local Services = require("core/Services")
 local Animation = require("core/Animation")
 local Icons = require("core/Icons")
+local Helpers = require("components/Helpers")
 
 local Interactive = {}
 local UIS = Services.UserInputService
 
 local function registerElement(ctx, meta)
-    table.insert(ctx.SearchIndex, {
-        Name = meta.Name or "",
-        Description = meta.Description or "",
-        Tab = ctx.Tab,
-        Frame = meta.Frame,
-        Section = ctx.SectionName or "",
-    })
-    if meta.Flag and meta.Flag ~= "" then
-        if ctx.Elements then
-            ctx.Elements[meta.Flag] = meta.API
-        end
-        if ctx.Flags and meta.Value ~= nil then
-            ctx.Flags[meta.Flag] = meta.Value
-        end
-    end
+    Helpers.RegisterElement(ctx, meta)
 end
 
 local function isPointerDown(input)
@@ -228,9 +215,7 @@ function Interactive.AddSlider(container, ctx, options)
         else
             pctSpring:Snap(pct)
         end
-        if ctx.Flags and options.Flag then
-            ctx.Flags[options.Flag] = value
-        end
+        Helpers.EmitFlag(ctx, options.Flag, value)
         if not silent and changed then
             Services.SpawnCallback(options.Callback, ctx.OnError, value)
         end
@@ -310,6 +295,8 @@ function Interactive.AddSlider(container, ctx, options)
         Frame = card,
         Flag = options.Flag,
         Value = value,
+        Tooltip = options.Tooltip,
+        DependsOn = options.DependsOn,
         API = api,
     })
     return api
@@ -524,9 +511,7 @@ function Interactive.AddDropdown(container, ctx, options)
     end
 
     local function emitSelection(silent)
-        if ctx.Flags and options.Flag then
-            ctx.Flags[options.Flag] = multi and table.clone(selected) or selected
-        end
+        Helpers.EmitFlag(ctx, options.Flag, multi and table.clone(selected) or selected)
         if not silent then
             if multi then
                 local arr = {}
@@ -708,6 +693,8 @@ function Interactive.AddDropdown(container, ctx, options)
         Frame = card,
         Flag = options.Flag,
         Value = multi and table.clone(selected) or selected,
+        Tooltip = options.Tooltip,
+        DependsOn = options.DependsOn,
         API = api,
     })
     return api
@@ -790,9 +777,7 @@ function Interactive.AddInput(container, ctx, options)
         end
         value = str
         box.Text = str
-        if ctx.Flags and options.Flag then
-            ctx.Flags[options.Flag] = value
-        end
+        Helpers.EmitFlag(ctx, options.Flag, value)
         if not silent then
             Services.SpawnCallback(options.Callback, ctx.OnError, value)
         end
@@ -846,6 +831,8 @@ function Interactive.AddInput(container, ctx, options)
         Frame = card,
         Flag = options.Flag,
         Value = value,
+        Tooltip = options.Tooltip,
+        DependsOn = options.DependsOn,
         API = api,
     })
     return api
@@ -921,11 +908,17 @@ function Interactive.AddKeybind(container, ctx, options)
     local keyStroke = Services.Stroke(t.Border, 1, 0.85)
     keyStroke.Parent = keyBtn
 
+    local hudId = tostring(options.Flag or (options.Name or "Keybind")) .. "_kb"
+    if ctx.KeybindHUD then
+        ctx.KeybindHUD:Register(hudId, options.Name or "Keybind", bound, mode, activeState)
+    end
+
     local function setKey(newKey, silent)
         bound = newKey or Enum.KeyCode.None
         keyBtn.Text = keyName(bound)
-        if ctx.Flags and options.Flag then
-            ctx.Flags[options.Flag] = bound
+        Helpers.EmitFlag(ctx, options.Flag, bound)
+        if ctx.KeybindHUD then
+            ctx.KeybindHUD:Update(hudId, bound, activeState)
         end
         if not silent then
             Services.SpawnCallback(options.ChangedCallback, ctx.OnError, bound)
@@ -974,11 +967,13 @@ function Interactive.AddKeybind(container, ctx, options)
         if matched then
             if mode == "Hold" then
                 activeState = true
+                if ctx.KeybindHUD then ctx.KeybindHUD:Update(hudId, bound, true) end
                 Services.SpawnCallback(options.Callback, ctx.OnError, true)
             elseif mode == "Always" then
                 Services.SpawnCallback(options.Callback, ctx.OnError, true)
             else
                 activeState = not activeState
+                if ctx.KeybindHUD then ctx.KeybindHUD:Update(hudId, bound, activeState) end
                 Services.SpawnCallback(options.Callback, ctx.OnError, activeState)
             end
         end
@@ -989,6 +984,7 @@ function Interactive.AddKeybind(container, ctx, options)
             if input.KeyCode == bound or input.UserInputType == bound then
                 if activeState then
                     activeState = false
+                    if ctx.KeybindHUD then ctx.KeybindHUD:Update(hudId, bound, false) end
                     Services.SpawnCallback(options.Callback, ctx.OnError, false)
                 end
             end
@@ -1017,6 +1013,8 @@ function Interactive.AddKeybind(container, ctx, options)
         Frame = card,
         Flag = options.Flag,
         Value = bound,
+        Tooltip = options.Tooltip,
+        DependsOn = options.DependsOn,
         API = api,
     })
     return api
@@ -1030,9 +1028,21 @@ function Interactive.AddColorPicker(container, ctx, options)
     local themeMgr = ctx.Theme
     local t = themeMgr.Current
     local color = typeof(options.Default) == "Color3" and options.Default or Color3.fromRGB(139, 92, 246)
+    local hasAlpha = options.Alpha == true
+    local alpha = Services.Clamp(tonumber(options.DefaultAlpha) or 1, 0, 1)
+    local presetColors = options.Presets or {
+        Color3.fromRGB(139, 92, 246),
+        Color3.fromRGB(56, 189, 248),
+        Color3.fromRGB(52, 211, 153),
+        Color3.fromRGB(251, 191, 36),
+        Color3.fromRGB(244, 63, 94),
+        Color3.fromRGB(217, 70, 239),
+        Color3.fromRGB(255, 255, 255),
+    }
     local h, s, v = color:ToHSV()
     local expanded = false
     local rainbow = false
+    local expandedH = hasAlpha and 262 or 236
 
     local card = Services.Create("Frame", {
         Name = "ColorPicker_" .. tostring(options.Name or "Color"),
@@ -1101,7 +1111,7 @@ function Interactive.AddColorPicker(container, ctx, options)
     local body = Services.Create("Frame", {
         BackgroundTransparency = 1,
         Position = UDim2.fromOffset(0, 40),
-        Size = UDim2.new(1, 0, 0, 166),
+        Size = UDim2.new(1, 0, 0, expandedH - 40),
         Parent = card,
     }, {
         Services.Padding(2, 12, 12, 12),
@@ -1260,9 +1270,7 @@ function Interactive.AddColorPicker(container, ctx, options)
         hueCursor.Position = UDim2.new(0.5, 0, h, 0)
         hexBadge.Text = hex
         hexInput.Text = hex
-        if ctx.Flags and options.Flag then
-            ctx.Flags[options.Flag] = color
-        end
+        Helpers.EmitFlag(ctx, options.Flag, color)
         if not silent then
             Services.SpawnCallback(options.Callback, ctx.OnError, color)
         end
@@ -1342,15 +1350,111 @@ function Interactive.AddColorPicker(container, ctx, options)
         end
     end)
 
+    -- Preset swatches strip
+    local presetRow = Services.Create("Frame", {
+        BackgroundTransparency = 1,
+        Position = UDim2.fromOffset(0, hasAlpha and 182 or 158),
+        Size = UDim2.new(1, 0, 0, 20),
+        Parent = body,
+    }, {
+        Services.ListLayout(6, Enum.FillDirection.Horizontal, Enum.HorizontalAlignment.Left, Enum.VerticalAlignment.Center),
+    })
+
+    for idx, pCol in ipairs(presetColors) do
+        local dot = Services.Create("TextButton", {
+            BackgroundColor3 = pCol,
+            Size = UDim2.fromOffset(18, 18),
+            Text = "",
+            AutoButtonColor = false,
+            LayoutOrder = idx,
+            Parent = presetRow,
+        }, {
+            Services.Corner(99),
+        })
+        Services.Stroke(Color3.fromRGB(255, 255, 255), 1, 0.72).Parent = dot
+        dot.MouseButton1Click:Connect(function()
+            rainbow = false
+            h, s, v = pCol:ToHSV()
+            applyColor(false)
+        end)
+    end
+
+    -- Optional Alpha / Opacity bar
+    local alphaFill, alphaThumb
+    if hasAlpha then
+        local alphaBar = Services.Create("TextButton", {
+            Position = UDim2.fromOffset(0, 158),
+            Size = UDim2.new(1, 0, 0, 14),
+            BackgroundColor3 = t.Input,
+            Text = "",
+            AutoButtonColor = false,
+            BorderSizePixel = 0,
+            ClipsDescendants = true,
+            Parent = body,
+        }, {
+            Services.Corner(99),
+        })
+        alphaFill = Services.Create("Frame", {
+            Size = UDim2.fromScale(alpha, 1),
+            BackgroundColor3 = color,
+            BorderSizePixel = 0,
+            Parent = alphaBar,
+        }, {
+            Services.Corner(99),
+        })
+        alphaThumb = Services.Create("Frame", {
+            AnchorPoint = Vector2.new(0.5, 0.5),
+            Position = UDim2.fromScale(alpha, 0.5),
+            Size = UDim2.fromOffset(10, 14),
+            BackgroundColor3 = Color3.fromRGB(255, 255, 255),
+            BorderSizePixel = 0,
+            ZIndex = 3,
+            Parent = alphaBar,
+        }, {
+            Services.Corner(4),
+        })
+        local dragAlpha = false
+        local function updateAlpha(pos)
+            local ap = alphaBar.AbsolutePosition
+            local as = alphaBar.AbsoluteSize
+            alpha = Services.Clamp((pos.X - ap.X) / math.max(1, as.X), 0, 1)
+            alphaFill.Size = UDim2.fromScale(alpha, 1)
+            alphaFill.BackgroundColor3 = color
+            alphaThumb.Position = UDim2.fromScale(alpha, 0.5)
+            swatch.BackgroundTransparency = 1 - alpha
+            Services.SpawnCallback(options.Callback, ctx.OnError, color, alpha)
+        end
+        alphaBar.InputBegan:Connect(function(inp)
+            if isPointerDown(inp) then
+                dragAlpha = true
+                updateAlpha(inp.Position)
+            end
+        end)
+        ctx.Maid:Connect(UIS.InputChanged, function(inp)
+            if dragAlpha and isPointerMove(inp) then updateAlpha(inp.Position) end
+        end)
+        ctx.Maid:Connect(UIS.InputEnded, function(inp)
+            if isPointerDown(inp) then dragAlpha = false end
+        end)
+    end
+
     headerBtn.MouseButton1Click:Connect(function()
         expanded = not expanded
-        heightSpring:SetTarget(expanded and 206 or 40)
+        heightSpring:SetTarget(expanded and expandedH or 40)
         Animation.Tween(stroke, { Transparency = expanded and themeMgr.Current.BorderStrongTransparency or themeMgr.Current.BorderTransparency }, "Fast")
     end)
 
     local api = {
         Instance = card,
-        Get = function() return color end,
+        Get = function() return color, alpha end,
+        GetAlpha = function() return alpha end,
+        SetAlpha = function(_, a, silent)
+            alpha = Services.Clamp(tonumber(a) or 1, 0, 1)
+            swatch.BackgroundTransparency = 1 - alpha
+            if not silent then
+                Services.SpawnCallback(options.Callback, ctx.OnError, color, alpha)
+            end
+        end,
         Set = function(_, newColor, silent)
             if typeof(newColor) == "Color3" then
                 h, s, v = newColor:ToHSV()
@@ -1374,6 +1478,8 @@ function Interactive.AddColorPicker(container, ctx, options)
         Frame = card,
         Flag = options.Flag,
         Value = color,
+        Tooltip = options.Tooltip,
+        DependsOn = options.DependsOn,
         API = api,
     })
     return api

@@ -1,0 +1,36 @@
+name: Verify Akyris Hub UI (Luau)
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Rebuild bundles
+        run: python3 scripts/build.py
+
+      - name: Install latest Luau CLI
+        run: |
+          mkdir -p /tmp/luau-bin
+          curl -sL "https://github.com/luau-lang/luau/releases/latest/download/luau-ubuntu.zip" -o /tmp/luau-bin/luau.zip
+          python3 -c "import zipfile; zipfile.ZipFile('/tmp/luau-bin/luau.zip').extractall('/tmp/luau-bin')"
+          chmod +x /tmp/luau-bin/luau*
+
+      - name: Compile-check all Luau files
+        run: |
+          for f in AkyrisUI.lua AkyrisUI.min.lua Example.lua src/Akyris.lua src/core/*.lua src/features/*.lua src/components/*.lua; do
+            /tmp/luau-bin/luau-compile --null "$f" > /dev/null
+            echo "OK: $f"
+          done
