@@ -210,6 +210,13 @@ end
 win.Theme:SetAccent(Color3.fromRGB(236, 72, 153))
 assert(win.Theme.Current.AccentTertiary ~= nil, "SetAccent should set AccentTertiary")
 
+-- Verify 50+ (54) 3-stop gradient color presets
+assert(#Akyris.ColorOrder >= 50, "Expected 50+ color presets, got " .. tostring(#Akyris.ColorOrder))
+for _, cn in ipairs(Akyris.ColorOrder) do
+    assert(win.Theme:SetColorPreset(cn), "ColorPreset failed: " .. cn)
+end
+assert(Akyris.ColorPresets["Aurora Borealis"] ~= nil, "Missing Aurora Borealis preset")
+
 -- Sidebar Rail, Mobile Dock resize check, Settings, Changelog
 win:SetSidebarCollapsed(true)
 win:SetSidebarCollapsed(false)

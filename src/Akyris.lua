@@ -27,6 +27,8 @@ local Akyris = {
     Version = "1.0",
     Themes = Themes.Presets,
     ThemeOrder = Themes.Order,
+    ColorPresets = Themes.ColorPresets,
+    ColorOrder = Themes.ColorOrder,
     Flags = {},
     Elements = {},
 }
@@ -2102,6 +2104,17 @@ function Akyris:CreateWindow(options)
             Flag = "_AkyrisTheme",
             Callback = function(selected)
                 themeMgr:SetTheme(selected, true)
+            end,
+        })
+        themeSec:AddDropdown({
+            Name = "Gradient Color (" .. tostring(#Themes.ColorOrder) .. ")",
+            Options = Themes.ColorOrder,
+            Default = Themes.ColorOrder[1],
+            Searchable = true,
+            Flag = "_AkyrisColorPreset",
+            Tooltip = "Search across 54 handcrafted 3-stop gradient palettes",
+            Callback = function(selected)
+                themeMgr:SetColorPreset(selected)
             end,
         })
         themeSec:AddColorPicker({

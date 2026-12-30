@@ -1558,6 +1558,96 @@ __AkyrisModules["core/Themes"] = function(require)
         "Solar Light",
     }
 
+    -- 54 handcrafted 3-stop gradient color presets (Primary → Secondary → Tertiary)
+    local function rgb(r, g, b)
+        return Color3.fromRGB(r, g, b)
+    end
+
+    local _colorDefs = {
+        -- Violets & Purples (8)
+        { "Electric Violet",  rgb(139, 92, 246),  rgb(56, 189, 248),  rgb(236, 72, 153) },
+        { "Amethyst Haze",    rgb(168, 85, 247),  rgb(129, 140, 248), rgb(244, 114, 182) },
+        { "Royal Purple",     rgb(124, 58, 237),  rgb(192, 38, 211),  rgb(79, 70, 229) },
+        { "Grape Soda",       rgb(147, 51, 234),  rgb(217, 70, 239),  rgb(99, 102, 241) },
+        { "Lavender Mist",    rgb(196, 181, 253), rgb(165, 180, 252), rgb(249, 168, 212) },
+        { "Phantom Indigo",   rgb(79, 70, 229),   rgb(139, 92, 246),  rgb(56, 189, 248) },
+        { "Orchid Bloom",     rgb(217, 70, 239),  rgb(232, 121, 249), rgb(168, 85, 247) },
+        { "Midnight Plum",    rgb(107, 33, 168),  rgb(190, 24, 93),   rgb(67, 56, 202) },
+
+        -- Blues & Cyans (8)
+        { "Ice Cyan",         rgb(34, 211, 238),  rgb(56, 189, 248),  rgb(129, 140, 248) },
+        { "Sapphire Glow",    rgb(37, 99, 235),   rgb(59, 130, 246),  rgb(34, 211, 238) },
+        { "Cobalt Wave",      rgb(29, 78, 216),   rgb(14, 165, 233),  rgb(45, 212, 191) },
+        { "Arctic Sky",       rgb(125, 211, 252), rgb(56, 189, 248),  rgb(165, 243, 252) },
+        { "Deep Azure",       rgb(2, 132, 199),   rgb(37, 99, 235),   rgb(99, 102, 241) },
+        { "Electric Blue",    rgb(59, 130, 246),  rgb(96, 165, 250),  rgb(168, 85, 247) },
+        { "Frost Glacier",    rgb(103, 232, 249), rgb(147, 197, 253), rgb(196, 181, 253) },
+        { "Cerulean Pulse",   rgb(14, 165, 233),  rgb(6, 182, 212),   rgb(52, 211, 153) },
+
+        -- Greens & Emeralds (7)
+        { "Emerald Mint",     rgb(16, 185, 129),  rgb(45, 212, 191),  rgb(56, 189, 248) },
+        { "Jade Matrix",      rgb(5, 150, 105),   rgb(16, 185, 129),  rgb(132, 204, 22) },
+        { "Venom Lime",       rgb(132, 204, 22),  rgb(74, 222, 128),  rgb(34, 211, 238) },
+        { "Forest Glow",      rgb(22, 163, 74),   rgb(16, 185, 129),  rgb(20, 184, 166) },
+        { "Teal Lagoon",      rgb(20, 184, 166),  rgb(6, 182, 212),   rgb(59, 130, 246) },
+        { "Cyber Acid",       rgb(163, 230, 53),  rgb(52, 211, 153),  rgb(45, 212, 191) },
+        { "Seafoam Breeze",   rgb(110, 231, 183), rgb(94, 234, 212),  rgb(125, 211, 252) },
+
+        -- Golds, Ambers & Oranges (7)
+        { "Liquid Gold",      rgb(251, 191, 36),  rgb(245, 158, 11),  rgb(253, 224, 71) },
+        { "Solar Flare",      rgb(249, 115, 22),  rgb(251, 191, 36),  rgb(239, 68, 68) },
+        { "Tangerine Glow",   rgb(251, 146, 60),  rgb(249, 115, 22),  rgb(244, 63, 94) },
+        { "Honey Amber",      rgb(245, 158, 11),  rgb(251, 146, 60),  rgb(253, 230, 138) },
+        { "Molten Copper",    rgb(234, 88, 12),   rgb(217, 119, 6),   rgb(225, 29, 72) },
+        { "Peach Sunset",     rgb(253, 186, 116), rgb(251, 113, 133), rgb(196, 181, 253) },
+        { "Sunburst",         rgb(250, 204, 21),  rgb(251, 146, 60),  rgb(244, 114, 182) },
+
+        -- Reds, Roses & Pinks (8)
+        { "Crimson Pulse",    rgb(244, 63, 94),   rgb(251, 113, 133), rgb(192, 38, 211) },
+        { "Ruby Flame",       rgb(225, 29, 72),   rgb(239, 68, 68),   rgb(249, 115, 22) },
+        { "Blood Moon",       rgb(185, 28, 28),   rgb(225, 29, 72),   rgb(147, 51, 234) },
+        { "Sakura Pink",      rgb(244, 114, 182), rgb(251, 207, 232), rgb(196, 181, 253) },
+        { "Hot Magenta",      rgb(236, 72, 153),  rgb(217, 70, 239),  rgb(139, 92, 246) },
+        { "Coral Blush",      rgb(251, 113, 133), rgb(253, 164, 175), rgb(251, 146, 60) },
+        { "Flamingo Neon",    rgb(249, 100, 175), rgb(244, 63, 94),   rgb(251, 191, 36) },
+        { "Velvet Rose",      rgb(190, 18, 60),   rgb(236, 72, 153),  rgb(126, 34, 206) },
+
+        -- Neon & Synthwave (6)
+        { "Aurora Borealis",  rgb(52, 211, 153),  rgb(34, 211, 238),  rgb(139, 92, 246) },
+        { "Miami Vice",       rgb(244, 114, 182), rgb(34, 211, 238),  rgb(129, 140, 248) },
+        { "Hyperdrive",       rgb(236, 72, 153),  rgb(99, 102, 241),  rgb(34, 211, 238) },
+        { "Plasma Beam",      rgb(168, 85, 247),  rgb(236, 72, 153),  rgb(251, 146, 60) },
+        { "Cyberpunk",        rgb(250, 204, 21),  rgb(236, 72, 153),  rgb(6, 182, 212) },
+        { "Ultraviolet",      rgb(109, 40, 217),  rgb(217, 70, 239),  rgb(34, 211, 238) },
+
+        -- Ice, Silver & Pastels (5)
+        { "Platinum Frost",   rgb(226, 232, 240), rgb(148, 163, 184), rgb(248, 250, 252) },
+        { "Pearl Opal",       rgb(241, 245, 249), rgb(196, 181, 253), rgb(165, 243, 252) },
+        { "Cotton Candy",     rgb(249, 168, 212), rgb(196, 181, 253), rgb(125, 211, 252) },
+        { "Mint Cream",       rgb(167, 243, 208), rgb(153, 246, 228), rgb(224, 242, 254) },
+        { "Starlight Silver", rgb(203, 213, 225), rgb(165, 180, 252), rgb(241, 245, 249) },
+
+        -- Obsidian & Special (5)
+        { "Void Eclipse",     rgb(99, 102, 241),  rgb(71, 85, 105),   rgb(14, 165, 233) },
+        { "Obsidian Ember",   rgb(239, 68, 68),   rgb(245, 158, 11),  rgb(82, 82, 91) },
+        { "Toxic Rain",       rgb(163, 230, 53),  rgb(16, 185, 129),  rgb(168, 85, 247) },
+        { "Dragon Fire",      rgb(220, 38, 38),   rgb(249, 115, 22),  rgb(250, 204, 21) },
+        { "Prism Rainbow",    rgb(244, 63, 94),   rgb(52, 211, 153),  rgb(99, 102, 241) },
+    }
+
+    Themes.ColorPresets = {}
+    Themes.ColorOrder = {}
+    for _, def in ipairs(_colorDefs) do
+        local name, c1, c2, c3 = def[1], def[2], def[3], def[4]
+        Themes.ColorPresets[name] = {
+            Name = name,
+            Accent = c1,
+            AccentSecondary = c2,
+            AccentTertiary = c3,
+        }
+        table.insert(Themes.ColorOrder, name)
+    end
+
     function Themes.CreateManager(initialTheme)
         local manager = {
             Current = {},
@@ -1687,6 +1777,15 @@ __AkyrisModules["core/Themes"] = function(require)
                 self.Current.AccentTertiary = Color3.fromHSV((h + 0.23) % 1, math.clamp(s * 0.90, 0, 1), math.clamp(v * 1.05, 0, 1))
             end
             self:Apply(true)
+        end
+
+        function manager:SetColorPreset(nameOrTbl)
+            local preset = type(nameOrTbl) == "string" and Themes.ColorPresets[nameOrTbl] or nameOrTbl
+            if type(preset) ~= "table" or typeof(preset.Accent) ~= "Color3" then
+                return false
+            end
+            self:SetAccent(preset.Accent, preset.AccentSecondary, preset.AccentTertiary)
+            return true
         end
 
         function manager:SetTransparency(value)
@@ -7177,6 +7276,8 @@ __AkyrisModules["Akyris"] = function(require)
         Version = "1.0",
         Themes = Themes.Presets,
         ThemeOrder = Themes.Order,
+        ColorPresets = Themes.ColorPresets,
+        ColorOrder = Themes.ColorOrder,
         Flags = {},
         Elements = {},
     }
@@ -9252,6 +9353,17 @@ __AkyrisModules["Akyris"] = function(require)
                 Flag = "_AkyrisTheme",
                 Callback = function(selected)
                     themeMgr:SetTheme(selected, true)
+                end,
+            })
+            themeSec:AddDropdown({
+                Name = "Gradient Color (" .. tostring(#Themes.ColorOrder) .. ")",
+                Options = Themes.ColorOrder,
+                Default = Themes.ColorOrder[1],
+                Searchable = true,
+                Flag = "_AkyrisColorPreset",
+                Tooltip = "Search across 54 handcrafted 3-stop gradient palettes",
+                Callback = function(selected)
+                    themeMgr:SetColorPreset(selected)
                 end,
             })
             themeSec:AddColorPicker({
