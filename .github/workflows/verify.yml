@@ -1,4 +1,4 @@
-name: Verify Akyris Hub UI (Luau)
+name: Verify Akyris Hub UI v1.0 (Luau)
 
 on:
   push:
@@ -34,3 +34,6 @@ jobs:
             /tmp/luau-bin/luau-compile --null "$f" > /dev/null
             echo "OK: $f"
           done
+
+      - name: Run headless mock-Roblox runtime test suite
+        run: python3 scripts/test_headless.py /tmp/luau-bin/luau

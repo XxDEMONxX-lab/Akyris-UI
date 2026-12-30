@@ -912,10 +912,12 @@ function Basic.AddToggle(container, ctx, options)
             Color3.fromRGB(255, 255, 255),
         }
         local col = typeof(cpOpts.Default) == "Color3" and cpOpts.Default or presets[1]
+        local alpha = Services.Clamp(tonumber(cpOpts.DefaultAlpha) or 1, 0, 1)
         local presetIdx = 1
 
         local swatch = Services.Create("TextButton", {
             BackgroundColor3 = col,
+            BackgroundTransparency = 1 - alpha,
             Size = UDim2.fromOffset(20, 20),
             Text = "",
             AutoButtonColor = false,
@@ -927,32 +929,47 @@ function Basic.AddToggle(container, ctx, options)
         })
         Services.Stroke(Color3.fromRGB(255, 255, 255), 1, 0.55).Parent = swatch
 
-        local function setColor(newCol, silent)
+        local function setColor(newCol, silent, newAlpha)
+            if type(newCol) == "table" and newCol.__type == "Color3A" then
+                newAlpha = newCol.alpha
+                newCol = newCol.color
+            end
             if typeof(newCol) ~= "Color3" then return end
             col = newCol
+            if newAlpha ~= nil then
+                alpha = Services.Clamp(tonumber(newAlpha) or 1, 0, 1)
+            end
             swatch.BackgroundColor3 = col
+            swatch.BackgroundTransparency = 1 - alpha
             Helpers.EmitFlag(ctx, cpOpts.Flag, col)
             if not silent then
-                Services.SpawnCallback(cpOpts.Callback, ctx.OnError, col)
+                Services.SpawnCallback(cpOpts.Callback, ctx.OnError, col, alpha)
             end
         end
 
         swatch.MouseButton1Click:Connect(function()
-            presetIdx = (presetIdx % #presets) + 1
-            setColor(presets[presetIdx], false)
+            if ctx.ColorPopover then
+                ctx.ColorPopover:Open(swatch, col, alpha, function(pickedCol, pickedAlpha)
+                    setColor(pickedCol, false, pickedAlpha)
+                end)
+            else
+                presetIdx = (presetIdx % #presets) + 1
+                setColor(presets[presetIdx], false, alpha)
+            end
         end)
 
         if cpOpts.Flag and ctx.Config then
             ctx.Config:Register(cpOpts.Flag, {
                 Type = "ColorPicker",
-                Get = function() return col end,
+                Get = function() return { __type = "Color3A", color = col, alpha = alpha } end,
                 Set = function(c, s) setColor(c, s) end,
             })
         end
 
         return {
-            Get = function() return col end,
-            Set = function(_, c, s) setColor(c, s) end,
+            Get = function() return col, alpha end,
+            GetAlpha = function() return alpha end,
+            Set = function(_, c, s, a) setColor(c, s, a) end,
         }
     end
 

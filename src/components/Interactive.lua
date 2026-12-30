@@ -616,16 +616,40 @@ function Interactive.AddDropdown(container, ctx, options)
         end)
     end
 
+    local function closeDropdown()
+        if not expanded then return end
+        expanded = false
+        heightSpring:SetTarget(44)
+        Animation.Tween(chevHolder, { Rotation = 0 }, "Fast")
+        Animation.Tween(stroke, { Transparency = themeMgr.Current.BorderTransparency }, "Fast")
+        if ctx.DropdownController and ctx.DropdownController.Active == closeDropdown then
+            ctx.DropdownController.Active = nil
+        end
+    end
+
     headerBtn.MouseButton1Click:Connect(function()
-        expanded = not expanded
         if expanded then
+            closeDropdown()
+        else
+            if ctx.DropdownController and ctx.DropdownController.Active and ctx.DropdownController.Active ~= closeDropdown then
+                pcall(ctx.DropdownController.Active)
+            end
+            expanded = true
+            if ctx.DropdownController then
+                ctx.DropdownController.Active = closeDropdown
+            end
             heightSpring:SetTarget(computeExpandedHeight(getVisibleCount()))
             Animation.Tween(chevHolder, { Rotation = 180 }, "Fast")
             Animation.Tween(stroke, { Transparency = themeMgr.Current.BorderStrongTransparency }, "Fast")
-        else
-            heightSpring:SetTarget(44)
-            Animation.Tween(chevHolder, { Rotation = 0 }, "Fast")
-            Animation.Tween(stroke, { Transparency = themeMgr.Current.BorderTransparency }, "Fast")
+        end
+    end)
+
+    ctx.Maid:Connect(UIS.InputBegan, function(input)
+        if not expanded or not isPointerDown(input) then return end
+        local p = input.Position
+        local ap, as = card.AbsolutePosition, card.AbsoluteSize
+        if p.X < ap.X or p.X > ap.X + as.X or p.Y < ap.Y or p.Y > ap.Y + as.Y then
+            closeDropdown()
         end
     end)
 
@@ -1467,8 +1491,24 @@ function Interactive.AddColorPicker(container, ctx, options)
     if options.Flag and ctx.Config then
         ctx.Config:Register(options.Flag, {
             Type = "ColorPicker",
-            Get = function() return color end,
-            Set = function(c, silent) api:Set(c, silent) end,
+            Get = function()
+                if hasAlpha then
+                    return { __type = "Color3A", color = color, alpha = alpha }
+                end
+                return color
+            end,
+            Set = function(c, silent)
+                if type(c) == "table" and c.__type == "Color3A" then
+                    if typeof(c.color) == "Color3" then
+                        api:Set(c.color, silent)
+                    end
+                    if c.alpha ~= nil then
+                        api:SetAlpha(c.alpha, silent)
+                    end
+                else
+                    api:Set(c, silent)
+                end
+            end,
         })
     end
 

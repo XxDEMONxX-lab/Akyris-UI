@@ -1,15 +1,17 @@
 --[[
-    Akyris Hub UI — Internal Showcase Script (Private — Akyris Hub Only)
-    Roblox Lua / Luau only. Demonstrates every v2.1 feature including:
-      • Inline Toggle Keybind & ColorPicker attachments
-      • Reactive DependsOn conditional visibility
-      • Floating Active Keybinds HUD overlay
-      • Collapsible icon-only sidebar rail
-      • Hover Tooltips
-      • ProgressBar, StatCard, Segmented control
-      • HSV + Alpha ColorPicker with clickable preset swatches
+    Akyris Hub UI v1.0 — Internal Showcase Script (Private — Akyris Hub Only)
+    Roblox Lua / Luau only. Demonstrates every v1.0 feature:
+      • Animated Splash / Hub Loader
+      • Inline Toggle Keybind & floating HSV+Alpha ColorPicker Popover
+      • Reactive DependsOn visibility & global OnFlagChanged
+      • Full Tab Sub-Tabs (swappable section views)
+      • Floating Active Keybinds HUD & Collapsible Icon-Only Sidebar Rail
+      • Auto-close click-outside Dropdowns
+      • Responsive Mobile Bottom Tab Dock (< 700px width)
+      • ProgressBar, StatCard, Segmented control, Hover Tooltips
       • Command Palette (Ctrl+K) with smooth auto-scroll & pulse highlight
-      • JSON Config Save/Load/Auto-Load/Export/Import
+      • JSON Config Save/Load/Auto-Load/Export/Import/Alpha/Reset to Defaults
+      • Built-in ChangelogTab & SettingsTab
 ]]
 
 local Akyris = loadstring(game:HttpGet(
@@ -18,7 +20,7 @@ local Akyris = loadstring(game:HttpGet(
 
 local Window = Akyris:CreateWindow({
     Name = "Akyris Hub",
-    Subtitle = "v2.1",
+    Subtitle = "v1.0",
     Theme = "Obsidian Glass", -- Obsidian Glass | Cyber Violet | Midnight Ocean | Emerald Frost | Crimson Core | Solar Light
     Size = Vector2.new(790, 525),
     ToggleKey = Enum.KeyCode.RightShift,
@@ -27,6 +29,18 @@ local Window = Akyris:CreateWindow({
     Blur = true,
     AmbientGlow = true,
     ConfigFolder = "AkyrisHub/InternalDemo",
+    Loader = {
+        Enabled = true,
+        Title = "Akyris Hub",
+        Subtitle = "v1.0",
+        StepDelay = 0.28,
+        Steps = {
+            "Initializing Akyris Hub core...",
+            "Detecting game environment...",
+            "Loading saved configuration...",
+            "Ready.",
+        },
+    },
 })
 
 if not Window then
@@ -40,7 +54,7 @@ local HomeTab = Window:AddTab({
     Icon = "dashboard",
     Title = "Akyris Hub",
     Description = "Internal Roblox Luau engine — Ctrl+K to search, « to collapse sidebar.",
-    Badge = "v2.1",
+    Badge = "v1.0",
 })
 
 local StatsSec = HomeTab:AddSection({ Name = "Session Telemetry", Side = "Left" })
@@ -98,26 +112,21 @@ local PlayerTab = Window:AddTab({
     Name = "Player",
     Icon = "player",
     Title = "Player Controls",
-    Description = "Inline toggle keybinds, color swatches, and DependsOn visibility.",
+    Description = "Sub-tabs, inline keybind pills, and reactive DependsOn visibility.",
 })
 
-local MoveSec = PlayerTab:AddSection({ Name = "Movement", Side = "Left", Collapsible = true })
-local SpeedToggle = MoveSec:AddToggle({
+-- Full Sub-Tabs inside a Tab!
+local Sub = PlayerTab:AddSubTabs({ Tabs = { "Movement", "Misc" } })
+local SpeedToggle = Sub.Movement:AddToggle({
     Name = "Speed Boost",
     Description = "Reveals WalkSpeed slider when enabled",
     Default = true,
     Flag = "SpeedEnabled",
     Tooltip = "Toggle custom WalkSpeed & auto-reveal slider below",
 })
--- Inline Keybind pill attached right on the Toggle row!
-SpeedToggle:AddKeybind({
-    Default = Enum.KeyCode.G,
-    Mode = "Toggle",
-    Flag = "SpeedKey",
-})
+SpeedToggle:AddKeybind({ Default = Enum.KeyCode.G, Mode = "Toggle", Flag = "SpeedKey" })
 
--- Reactive DependsOn: only visible when SpeedEnabled == true!
-MoveSec:AddSlider({
+Sub.Movement:AddSlider({
     Name = "Walk Speed",
     Min = 16,
     Max = 150,
@@ -128,6 +137,8 @@ MoveSec:AddSlider({
     DependsOn = { Flag = "SpeedEnabled", Value = true },
     Tooltip = "Hidden automatically whenever Speed Boost is OFF",
 })
+Sub.Misc:AddToggle({ Name = "Anti-AFK", Default = true, Flag = "AntiAFK" })
+Sub.Misc:AddToggle({ Name = "Auto-Reconnect", Default = false, Flag = "AutoReconnect" })
 
 local ModeSec = PlayerTab:AddSection({ Name = "Targeting Mode", Side = "Right" })
 ModeSec:AddSegmented({
@@ -135,7 +146,6 @@ ModeSec:AddSegmented({
     Options = { "Legit", "Semi", "Max" },
     Default = "Legit",
     Flag = "PriorityMode",
-    Tooltip = "Animated sliding pill segmented selector",
 })
 ModeSec:AddDropdown({
     Name = "Ignore List",
@@ -149,15 +159,15 @@ local VisualsTab = Window:AddTab({
     Name = "Visuals",
     Icon = "eye",
     Title = "Visuals & Color Engine",
-    Description = "Inline swatches + full HSV/Alpha ColorPicker with presets.",
+    Description = "Floating HSV+Alpha popovers & JSON Alpha persistence.",
 })
 
 local EspSec = VisualsTab:AddSection({ Name = "Overlays", Side = "Left" })
 local BoxToggle = EspSec:AddToggle({ Name = "Box Overlay", Default = true, Flag = "EspBox" })
-BoxToggle:AddColorPicker({ Default = Color3.fromRGB(139, 92, 246), Flag = "EspBoxColor" })
+BoxToggle:AddColorPicker({ Default = Color3.fromRGB(139, 92, 246), DefaultAlpha = 0.9, Flag = "EspBoxColor" })
 
 local TracerToggle = EspSec:AddToggle({ Name = "Tracers", Default = false, Flag = "EspTracers" })
-TracerToggle:AddColorPicker({ Default = Color3.fromRGB(56, 189, 248), Flag = "TracerColor" })
+TracerToggle:AddColorPicker({ Default = Color3.fromRGB(56, 189, 248), DefaultAlpha = 0.75, Flag = "TracerColor" })
 TracerToggle:AddKeybind({ Default = Enum.KeyCode.V, Mode = "Toggle", Flag = "TracerKey" })
 
 local ColorSec = VisualsTab:AddSection({ Name = "Full Color Picker", Side = "Right" })
@@ -168,16 +178,17 @@ ColorSec:AddColorPicker({
     DefaultAlpha = 0.75,
     Flag = "HighlightFill",
     Callback = function(col, alpha)
-        -- Use col (Color3) and alpha (0..1)
+        -- Persists color + alpha automatically in JSON configs!
     end,
 })
 
 Window:AddCategory("System")
+Window:AddChangelogTab()
 Window:AddSettingsTab("Settings")
 Window:LoadAutoConfig()
 
 Window:Notify({
-    Title = "Akyris Hub Ready",
+    Title = "Akyris Hub v1.0 Ready",
     Content = "Press <b>Ctrl+K</b> for Command Palette or <b>RightShift</b> to toggle.",
     Type = "success",
     Duration = 4,

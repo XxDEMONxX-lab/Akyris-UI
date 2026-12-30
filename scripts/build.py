@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Bundles src/ into both readable AkyrisUI.lua and compact AkyrisUI.min.lua."""
+"""Bundles src/ into readable AkyrisUI.lua and tightly minified AkyrisUI.min.lua (v1.0)."""
 
 from pathlib import Path
 import re
@@ -20,6 +20,8 @@ MODULES = [
     ("features/KeySystem", SRC / "features/KeySystem.lua"),
     ("features/Tooltip", SRC / "features/Tooltip.lua"),
     ("features/KeybindHUD", SRC / "features/KeybindHUD.lua"),
+    ("features/Loader", SRC / "features/Loader.lua"),
+    ("features/ColorPopover", SRC / "features/ColorPopover.lua"),
     ("components/Helpers", SRC / "components/Helpers.lua"),
     ("components/Basic", SRC / "components/Basic.lua"),
     ("components/Interactive", SRC / "components/Interactive.lua"),
@@ -32,7 +34,7 @@ HEADER = '''--[[
     ║                       AKYRIS HUB UI                          ║
     ║        Private Internal Roblox Luau UI Library               ║
     ║            Exclusively for Akyris Hub (Not Public)           ║
-    ║                      Version 2.1.0                           ║
+    ║                       Version 1.0                            ║
     ╚══════════════════════════════════════════════════════════════╝
 ]]
 
@@ -53,19 +55,47 @@ local function __AkyrisRequire(name)
 end
 '''
 
-MIN_HEADER = '-- Akyris Hub UI v2.1.0 (Private / Internal — Akyris Hub Only)\n'
+MIN_HEADER = '-- Akyris Hub UI v1.0 (Private / Internal — Akyris Hub Only)\n'
 
-def strip_lua_comments_and_compact(code: str) -> str:
-    """Safe Luau lexer-aware comment stripper & whitespace compactor.
-    Preserves string literals (single, double, and long [[...]] strings)."""
-    out = []
+
+def is_ident(ch: str) -> bool:
+    return ch.isalnum() or ch == "_"
+
+
+def minify_luau(code: str) -> str:
+    """Safe Luau tokenizer-based minifier:
+    - Strips line & block comments
+    - Preserves single/double/backtick/long-bracket strings verbatim
+    - Collapses redundant whitespace & spaces around safe punctuation
+    - Keeps safe single spaces between adjacent identifiers/numbers and before/after unary minus ambiguity
+    """
+    tokens = []
     i = 0
     n = len(code)
 
     while i < n:
         c = code[i]
-        # String literal "..." or '...'
-        if c in ('"', "'"):
+
+        # Whitespace
+        if c in " \t\r\n":
+            i += 1
+            continue
+
+        # Comments
+        if c == "-" and i + 1 < n and code[i + 1] == "-":
+            if i + 3 < n and code[i + 2] == "[" and code[i + 3] in ("[", "="):
+                m = re.match(r"\[(=*)\[", code[i + 2:])
+                if m:
+                    close_pat = "]" + m.group(1) + "]"
+                    end_idx = code.find(close_pat, i + 2 + len(m.group(0)))
+                    i = n if end_idx == -1 else end_idx + len(close_pat)
+                    continue
+            nl = code.find("\n", i + 2)
+            i = n if nl == -1 else nl + 1
+            continue
+
+        # Strings: "...", '...', `...`
+        if c in ('"', "'", "`"):
             quote = c
             j = i + 1
             while j < n:
@@ -76,50 +106,82 @@ def strip_lua_comments_and_compact(code: str) -> str:
                     j += 1
                     break
                 j += 1
-            out.append(code[i:j])
+            tokens.append(("STR", code[i:j]))
             i = j
             continue
 
-        # Comment --[[ ... ]] or -- ...
-        if c == "-" and i + 1 < n and code[i + 1] == "-":
-            if i + 3 < n and code[i + 2] == "[" and code[i + 3] in ("[", "="):
-                m = re.match(r"\[(=*)\[", code[i + 2:])
-                if m:
-                    eq = m.group(1)
-                    close_pat = "]" + eq + "]"
-                    end_idx = code.find(close_pat, i + 2 + len(m.group(0)))
-                    if end_idx != -1:
-                        i = end_idx + len(close_pat)
-                        out.append("\n")
-                        continue
-            # Single-line comment
-            nl = code.find("\n", i + 2)
-            i = n if nl == -1 else nl
-            continue
-
-        # Long bracket string [[ ... ]]
+        # Long strings [[ ... ]]
         if c == "[" and i + 1 < n and code[i + 1] in ("[", "="):
             m = re.match(r"\[(=*)\[", code[i:])
             if m:
-                eq = m.group(1)
-                close_pat = "]" + eq + "]"
+                close_pat = "]" + m.group(1) + "]"
                 end_idx = code.find(close_pat, i + len(m.group(0)))
                 if end_idx != -1:
                     end_pos = end_idx + len(close_pat)
-                    out.append(code[i:end_pos])
+                    tokens.append(("STR", code[i:end_pos]))
                     i = end_pos
                     continue
 
-        out.append(c)
+        # Identifiers / keywords
+        if is_ident(c):
+            j = i + 1
+            while j < n and is_ident(code[j]):
+                j += 1
+            # Keep decimal numbers with dot/exponent together cleanly
+            if c.isdigit():
+                while j < n and (is_ident(code[j]) or (code[j] == "." and (j + 1 < n and code[j + 1] != "."))):
+                    j += 1
+            tokens.append(("WORD", code[i:j]))
+            i = j
+            continue
+
+        # Multi-character operators (longest first)
+        matched = None
+        for op in ("...", "..=", "//=", "==", "~=", "<=", ">=", "::", "..", "//", "+=", "-=", "*=", "/=", "%=", "^=", "->"):
+            if code.startswith(op, i):
+                matched = op
+                break
+        if matched:
+            tokens.append(("OP", matched))
+            i += len(matched)
+            continue
+
+        tokens.append(("OP", c))
         i += 1
 
-    # Strip leading/trailing whitespace on each line and drop blank lines
-    compact_lines = []
-    for line in "".join(out).splitlines():
-        stripped = line.strip()
-        if stripped:
-            compact_lines.append(stripped)
-    return "\n".join(compact_lines)
+    # Re-emit tokens with minimal required separators
+    out = []
+    for idx, (kind, val) in enumerate(tokens):
+        if idx > 0:
+            pk, pv = tokens[idx - 1]
+            need_space = False
+            # Avoid merging two identifier/number tokens
+            if kind == "WORD" and pk == "WORD":
+                need_space = True
+            # Avoid turning `-` `-` into comment `--`
+            elif pv == "-" and val.startswith("-"):
+                need_space = True
+            # Avoid turning `..` + `.` into `...`, or `<`/`>`/`=` ambiguity
+            elif pv == "." and val.startswith("."):
+                need_space = True
+            elif pv == ".." and val.startswith("."):
+                need_space = True
+            # Avoid function call ambiguity with `(` immediately after `)`/`WORD` on separate statement
+            # (Luau requires `;` or newline — use newline before `(` when preceded by `)`, `}`, `]`, `"`, WORD on statement boundary)
+            elif val == "(" and pk in ("WORD", "OP", "STR") and pv in (")", "}", "]"):
+                need_space = True
+            # Safe newline before `local`/`function`/`return` after `)`/`end` not strictly needed except readability/parser safety for `(`
+            elif val == "(" and pk == "WORD" and pv in ("end", "then", "do", "else", "repeat", "return", "until"):
+                need_space = True
+            # Ensure `[` `[` doesn't form a long bracket after `[`
+            elif pv == "[" and val.startswith("["):
+                need_space = True
+            elif pv == "]" and val.startswith("]"):
+                need_space = True
+            if need_space:
+                out.append(" ")
+        out.append(val)
+    return "".join(out)
 
 
 def build() -> None:
@@ -141,8 +203,8 @@ def build() -> None:
         full_parts.append("end")
         full_parts.append("")
 
-        stripped = strip_lua_comments_and_compact(content)
-        min_parts.append(f'__M["{mod_name}"]=function(require)\n{stripped}\nend')
+        minified = minify_luau(content)
+        min_parts.append(f'__M["{mod_name}"]=function(require) {minified} end')
 
     full_parts.append('return __AkyrisRequire("Akyris")')
     full_parts.append("")

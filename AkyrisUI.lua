@@ -3,7 +3,7 @@
     ║                       AKYRIS HUB UI                          ║
     ║        Private Internal Roblox Luau UI Library               ║
     ║            Exclusively for Akyris Hub (Not Public)           ║
-    ║                      Version 2.1.0                           ║
+    ║                       Version 1.0                            ║
     ╚══════════════════════════════════════════════════════════════╝
 ]]
 
@@ -1789,7 +1789,19 @@ __AkyrisModules["features/Config"] = function(require)
                 name = val.Name,
             }
         elseif t == "table" then
-            if val.__type then
+            if val.__type == "Color3A" then
+                local col = val.color
+                if typeof(col) == "Color3" then
+                    return {
+                        __type = "Color3A",
+                        r = Services.Round(col.R, 4),
+                        g = Services.Round(col.G, 4),
+                        b = Services.Round(col.B, 4),
+                        a = Services.Round(Services.Clamp(tonumber(val.alpha) or 1, 0, 1), 4),
+                    }
+                end
+                return val
+            elseif val.__type then
                 return val
             end
             local out = {}
@@ -1809,6 +1821,12 @@ __AkyrisModules["features/Config"] = function(require)
         end
         if val.__type == "Color3" then
             return Color3.new(val.r or 1, val.g or 1, val.b or 1)
+        elseif val.__type == "Color3A" then
+            return {
+                __type = "Color3A",
+                color = Color3.new(val.r or 1, val.g or 1, val.b or 1),
+                alpha = Services.Clamp(tonumber(val.a) or 1, 0, 1),
+            }
         elseif val.__type == "EnumItem" then
             if val.enumType == "KeyCode" and Enum.KeyCode[val.name] then
                 return Enum.KeyCode[val.name]
@@ -1851,7 +1869,27 @@ __AkyrisModules["features/Config"] = function(require)
         if type(flag) ~= "string" or flag == "" then
             return
         end
+        if entry and entry.Default == nil and type(entry.Get) == "function" then
+            local ok, def = pcall(entry.Get)
+            if ok then
+                entry.Default = def
+            end
+        end
         self._registry[flag] = entry
+    end
+
+    function Config:ResetToDefaults(silent)
+        local count = 0
+        for flag, entry in pairs(self._registry) do
+            -- Skip internal UI theme flags unless user wants full reset
+            if entry and entry.Default ~= nil and type(entry.Set) == "function" and not tostring(flag):match("^_Akyris") then
+                local ok = pcall(entry.Set, entry.Default, silent == true)
+                if ok then
+                    count += 1
+                end
+            end
+        end
+        return true, count
     end
 
     function Config:Unregister(flag)
@@ -1874,7 +1912,7 @@ __AkyrisModules["features/Config"] = function(require)
         local payload = {
             __meta = {
                 library = "Akyris Hub UI",
-                version = "2.1.0",
+                version = "1.0",
                 savedAt = os.time and os.time() or 0,
             },
             flags = {},
@@ -3209,6 +3247,578 @@ __AkyrisModules["features/KeybindHUD"] = function(require)
     return KeybindHUD
 end
 
+-- ── Module: features/Loader ─────────────────────────────────────────
+__AkyrisModules["features/Loader"] = function(require)
+    --[[
+        Akyris Hub UI — Animated Splash / Hub Loader (Private / Internal)
+        v1.0 — Exclusively for Akyris Hub Roblox Lua scripts (not for public).
+        Sleek pre-window glass loader with pulsing prism emblem, live step status,
+        and smooth spring-animated progress bar before fading into the main hub.
+    ]]
+
+    local Services = require("core/Services")
+    local Animation = require("core/Animation")
+    local Icons = require("core/Icons")
+
+    local Loader = {}
+
+    function Loader.Show(screenGui, themeMgr, options)
+        options = options or {}
+        local theme = themeMgr.Current
+        local title = tostring(options.Title or "Akyris Hub")
+        local subtitle = tostring(options.Subtitle or "v1.0")
+        local steps = options.Steps or {
+            "Initializing Akyris Hub core...",
+            "Detecting game environment...",
+            "Loading saved configuration...",
+            "Ready to launch.",
+        }
+        local stepDelay = tonumber(options.StepDelay) or 0.35
+
+        local overlay = Services.Create("Frame", {
+            Name = "AkyrisLoader",
+            BackgroundColor3 = Color3.fromRGB(5, 6, 11),
+            BackgroundTransparency = 1,
+            Size = UDim2.fromScale(1, 1),
+            ZIndex = 960,
+            Parent = screenGui,
+        })
+        Animation.Tween(overlay, { BackgroundTransparency = 0.25 }, 0.28)
+
+        local card = Services.Create("Frame", {
+            Name = "LoaderCard",
+            AnchorPoint = Vector2.new(0.5, 0.5),
+            Position = UDim2.fromScale(0.5, 0.5),
+            Size = UDim2.fromOffset(340, 176),
+            BackgroundColor3 = theme.Background,
+            BackgroundTransparency = 0.04,
+            BorderSizePixel = 0,
+            ClipsDescendants = true,
+            ZIndex = 961,
+            Parent = overlay,
+        }, {
+            Services.Corner(16),
+        })
+
+        local cardScale = Services.Create("UIScale", { Scale = 0.88, Parent = card })
+        Services.Stroke(theme.Border, 1, 0.82).Parent = card
+
+        -- Top gradient sheen
+        Services.Create("Frame", {
+            Size = UDim2.new(1, 0, 0, 3),
+            BackgroundColor3 = theme.Accent,
+            BorderSizePixel = 0,
+            ZIndex = 963,
+            Parent = card,
+        }, {
+            Services.Create("UIGradient", {
+                Color = ColorSequence.new({
+                    ColorSequenceKeypoint.new(0, theme.Accent),
+                    ColorSequenceKeypoint.new(1, theme.AccentSecondary),
+                }),
+            }),
+        })
+
+        local logoBox = Services.Create("Frame", {
+            AnchorPoint = Vector2.new(0.5, 0),
+            Position = UDim2.new(0.5, 0, 0, 22),
+            Size = UDim2.fromOffset(44, 44),
+            BackgroundColor3 = theme.SurfaceElevated,
+            ZIndex = 962,
+            Parent = card,
+        }, {
+            Services.Corner(12),
+        })
+        Services.Stroke(theme.Accent, 1, 0.55).Parent = logoBox
+        local logoHolder = Icons.BuildLogo(logoBox, theme.Accent, theme.AccentSecondary, 24)
+
+        Services.Create("TextLabel", {
+            BackgroundTransparency = 1,
+            Position = UDim2.fromOffset(0, 76),
+            Size = UDim2.new(1, 0, 0, 22),
+            Font = Enum.Font.GothamBold,
+            Text = title .. "  " .. subtitle,
+            TextSize = 16,
+            TextColor3 = theme.Text,
+            TextXAlignment = Enum.TextXAlignment.Center,
+            ZIndex = 962,
+            Parent = card,
+        })
+
+        local statusLbl = Services.Create("TextLabel", {
+            BackgroundTransparency = 1,
+            Position = UDim2.fromOffset(18, 102),
+            Size = UDim2.new(1, -36, 0, 18),
+            Font = Enum.Font.Gotham,
+            Text = steps[1] or "Loading...",
+            TextSize = 11,
+            TextColor3 = theme.TextMuted,
+            TextXAlignment = Enum.TextXAlignment.Center,
+            TextTruncate = Enum.TextTruncate.AtEnd,
+            ZIndex = 962,
+            Parent = card,
+        })
+
+        local track = Services.Create("Frame", {
+            AnchorPoint = Vector2.new(0.5, 0),
+            Position = UDim2.new(0.5, 0, 0, 134),
+            Size = UDim2.new(1, -48, 0, 6),
+            BackgroundColor3 = theme.Input,
+            BorderSizePixel = 0,
+            ClipsDescendants = true,
+            ZIndex = 962,
+            Parent = card,
+        }, {
+            Services.Corner(99),
+        })
+
+        local fill = Services.Create("Frame", {
+            Size = UDim2.fromScale(0, 1),
+            BackgroundColor3 = theme.Accent,
+            BorderSizePixel = 0,
+            ZIndex = 963,
+            Parent = track,
+        }, {
+            Services.Corner(99),
+            Services.Create("UIGradient", {
+                Color = ColorSequence.new({
+                    ColorSequenceKeypoint.new(0, theme.Accent),
+                    ColorSequenceKeypoint.new(1, theme.AccentSecondary),
+                }),
+            }),
+        })
+
+        local pctLbl = Services.Create("TextLabel", {
+            BackgroundTransparency = 1,
+            Position = UDim2.fromOffset(0, 146),
+            Size = UDim2.new(1, 0, 0, 14),
+            Font = Enum.Font.GothamBold,
+            Text = "0%",
+            TextSize = 10,
+            TextColor3 = theme.TextDim,
+            TextXAlignment = Enum.TextXAlignment.Center,
+            ZIndex = 962,
+            Parent = card,
+        })
+
+        Animation.Tween(cardScale, { Scale = 1 }, 0.30, Enum.EasingStyle.Back, Enum.EasingDirection.Out)
+
+        -- Subtle emblem spin pulse
+        local spinConn = nil
+        if Services.RunService and Services.RunService.RenderStepped then
+            local t = 0
+            spinConn = Services.RunService.RenderStepped:Connect(function(dt)
+                t += dt
+                if logoHolder and logoHolder.Parent then
+                    logoHolder.Rotation = math.sin(t * 2.2) * 10
+                end
+            end)
+        end
+
+        local total = math.max(1, #steps)
+        for i, item in ipairs(steps) do
+            local labelText = type(item) == "table" and tostring(item.Text or "Loading...") or tostring(item)
+            statusLbl.Text = labelText
+            if type(item) == "table" and type(item.Callback) == "function" then
+                pcall(item.Callback)
+            end
+            local pct = i / total
+            Animation.Tween(fill, { Size = UDim2.fromScale(pct, 1) }, math.max(0.14, stepDelay * 0.85))
+            pctLbl.Text = string.format("%d%%", math.floor(pct * 100 + 0.5))
+            task.wait(stepDelay)
+        end
+
+        if spinConn then
+            spinConn:Disconnect()
+        end
+
+        Animation.Tween(cardScale, { Scale = 0.92 }, 0.22, Enum.EasingStyle.Quart, Enum.EasingDirection.In)
+        Animation.Tween(card, { BackgroundTransparency = 1 }, 0.22)
+        Animation.Tween(overlay, { BackgroundTransparency = 1 }, 0.24)
+        task.wait(0.24)
+        if overlay and overlay.Parent then
+            overlay:Destroy()
+        end
+    end
+
+    return Loader
+end
+
+-- ── Module: features/ColorPopover ─────────────────────────────────────────
+__AkyrisModules["features/ColorPopover"] = function(require)
+    --[[
+        Akyris Hub UI — Floating HSV+Alpha ColorPicker Popover (Private / Internal)
+        v1.0 — Exclusively for Akyris Hub Roblox Lua scripts (not for public).
+        Singleton floating popover anchored cleanly beside inline toggle swatches.
+    ]]
+
+    local Services = require("core/Services")
+    local Animation = require("core/Animation")
+
+    local ColorPopover = {}
+    local UIS = Services.UserInputService
+
+    local function isDown(inp)
+        return inp.UserInputType == Enum.UserInputType.MouseButton1
+            or inp.UserInputType == Enum.UserInputType.Touch
+    end
+
+    local function isMove(inp)
+        return inp.UserInputType == Enum.UserInputType.MouseMovement
+            or inp.UserInputType == Enum.UserInputType.Touch
+    end
+
+    function ColorPopover.CreateManager(screenGui, themeMgr, maid)
+        local mgr = {}
+
+        local card = Services.Create("Frame", {
+            Name = "AkyrisColorPopover",
+            Size = UDim2.fromOffset(220, 214),
+            BackgroundColor3 = themeMgr.Current.Surface,
+            BackgroundTransparency = 0.03,
+            BorderSizePixel = 0,
+            Visible = false,
+            ClipsDescendants = true,
+            ZIndex = 940,
+            Parent = screenGui,
+        }, {
+            Services.Corner(12),
+            Services.Padding(10, 10, 10, 10),
+        })
+        themeMgr:Bind(card, "BackgroundColor3", "Surface")
+        local stroke = Services.Stroke(themeMgr.Current.Accent, 1, 0.55)
+        stroke.Parent = card
+        themeMgr:Bind(stroke, "Color", "Accent")
+
+        local h, s, v, alpha = 0.72, 0.62, 0.96, 1
+        local currentCallback = nil
+        local currentAnchor = nil
+        local dragSV, dragHue, dragAlpha = false, false, false
+
+        -- SV square
+        local svSquare = Services.Create("TextButton", {
+            Size = UDim2.new(1, -24, 0, 118),
+            Position = UDim2.fromOffset(0, 0),
+            BackgroundColor3 = Color3.fromHSV(h, 1, 1),
+            Text = "",
+            AutoButtonColor = false,
+            BorderSizePixel = 0,
+            ClipsDescendants = true,
+            ZIndex = 941,
+            Parent = card,
+        }, {
+            Services.Corner(8),
+        })
+
+        Services.Create("Frame", {
+            Size = UDim2.fromScale(1, 1),
+            BackgroundColor3 = Color3.fromRGB(255, 255, 255),
+            BorderSizePixel = 0,
+            ZIndex = 942,
+            Parent = svSquare,
+        }, {
+            Services.Corner(8),
+            Services.Create("UIGradient", {
+                Transparency = NumberSequence.new({
+                    NumberSequenceKeypoint.new(0, 0),
+                    NumberSequenceKeypoint.new(1, 1),
+                }),
+            }),
+        })
+
+        Services.Create("Frame", {
+            Size = UDim2.fromScale(1, 1),
+            BackgroundColor3 = Color3.fromRGB(0, 0, 0),
+            BorderSizePixel = 0,
+            ZIndex = 943,
+            Parent = svSquare,
+        }, {
+            Services.Corner(8),
+            Services.Create("UIGradient", {
+                Rotation = 90,
+                Transparency = NumberSequence.new({
+                    NumberSequenceKeypoint.new(0, 1),
+                    NumberSequenceKeypoint.new(1, 0),
+                }),
+            }),
+        })
+
+        local svCursor = Services.Create("Frame", {
+            AnchorPoint = Vector2.new(0.5, 0.5),
+            Position = UDim2.fromScale(s, 1 - v),
+            Size = UDim2.fromOffset(11, 11),
+            BackgroundColor3 = Color3.fromHSV(h, s, v),
+            ZIndex = 944,
+            Parent = svSquare,
+        }, {
+            Services.Corner(99),
+        })
+        Services.Stroke(Color3.fromRGB(255, 255, 255), 2, 0).Parent = svCursor
+
+        -- Hue bar
+        local hueBar = Services.Create("TextButton", {
+            AnchorPoint = Vector2.new(1, 0),
+            Position = UDim2.new(1, 0, 0, 0),
+            Size = UDim2.new(0, 16, 0, 118),
+            BackgroundColor3 = Color3.fromRGB(255, 255, 255),
+            Text = "",
+            AutoButtonColor = false,
+            BorderSizePixel = 0,
+            ZIndex = 941,
+            Parent = card,
+        }, {
+            Services.Corner(7),
+            Services.Create("UIGradient", {
+                Rotation = 90,
+                Color = ColorSequence.new({
+                    ColorSequenceKeypoint.new(0.00, Color3.fromRGB(255, 0, 0)),
+                    ColorSequenceKeypoint.new(0.17, Color3.fromRGB(255, 255, 0)),
+                    ColorSequenceKeypoint.new(0.33, Color3.fromRGB(0, 255, 0)),
+                    ColorSequenceKeypoint.new(0.50, Color3.fromRGB(0, 255, 255)),
+                    ColorSequenceKeypoint.new(0.67, Color3.fromRGB(0, 0, 255)),
+                    ColorSequenceKeypoint.new(0.83, Color3.fromRGB(255, 0, 255)),
+                    ColorSequenceKeypoint.new(1.00, Color3.fromRGB(255, 0, 0)),
+                }),
+            }),
+        })
+        local hueCursor = Services.Create("Frame", {
+            AnchorPoint = Vector2.new(0.5, 0.5),
+            Position = UDim2.new(0.5, 0, h, 0),
+            Size = UDim2.new(1, 4, 0, 4),
+            BackgroundColor3 = Color3.fromRGB(255, 255, 255),
+            BorderSizePixel = 0,
+            ZIndex = 942,
+            Parent = hueBar,
+        }, { Services.Corner(3) })
+
+        -- Alpha bar
+        local alphaBar = Services.Create("TextButton", {
+            Position = UDim2.fromOffset(0, 126),
+            Size = UDim2.new(1, 0, 0, 12),
+            BackgroundColor3 = themeMgr.Current.Input,
+            Text = "",
+            AutoButtonColor = false,
+            BorderSizePixel = 0,
+            ClipsDescendants = true,
+            ZIndex = 941,
+            Parent = card,
+        }, { Services.Corner(99) })
+        local alphaFill = Services.Create("Frame", {
+            Size = UDim2.fromScale(alpha, 1),
+            BackgroundColor3 = Color3.fromHSV(h, s, v),
+            BorderSizePixel = 0,
+            ZIndex = 942,
+            Parent = alphaBar,
+        }, { Services.Corner(99) })
+        local alphaThumb = Services.Create("Frame", {
+            AnchorPoint = Vector2.new(0.5, 0.5),
+            Position = UDim2.fromScale(alpha, 0.5),
+            Size = UDim2.fromOffset(9, 12),
+            BackgroundColor3 = Color3.fromRGB(255, 255, 255),
+            BorderSizePixel = 0,
+            ZIndex = 943,
+            Parent = alphaBar,
+        }, { Services.Corner(3) })
+
+        -- Hex box + close button
+        local bottom = Services.Create("Frame", {
+            BackgroundTransparency = 1,
+            Position = UDim2.fromOffset(0, 146),
+            Size = UDim2.new(1, 0, 0, 26),
+            ZIndex = 941,
+            Parent = card,
+        })
+        local hexBox = Services.Create("TextBox", {
+            Size = UDim2.new(1, -56, 1, 0),
+            BackgroundColor3 = themeMgr.Current.Input,
+            Font = Enum.Font.GothamBold,
+            Text = "#8B5CF6",
+            TextSize = 11,
+            TextColor3 = themeMgr.Current.Text,
+            ClearTextOnFocus = false,
+            ZIndex = 942,
+            Parent = bottom,
+        }, { Services.Corner(6) })
+        Services.Stroke(themeMgr.Current.Border, 1, 0.88).Parent = hexBox
+
+        local doneBtn = Services.Create("TextButton", {
+            AnchorPoint = Vector2.new(1, 0),
+            Position = UDim2.fromScale(1, 0),
+            Size = UDim2.fromOffset(50, 26),
+            BackgroundColor3 = themeMgr.Current.Accent,
+            Font = Enum.Font.GothamBold,
+            Text = "Done",
+            TextSize = 11,
+            TextColor3 = Color3.fromRGB(255, 255, 255),
+            AutoButtonColor = false,
+            ZIndex = 942,
+            Parent = bottom,
+        }, { Services.Corner(6) })
+        themeMgr:Bind(doneBtn, "BackgroundColor3", "Accent")
+
+        -- Quick preset dots
+        local presetRow = Services.Create("Frame", {
+            BackgroundTransparency = 1,
+            Position = UDim2.fromOffset(0, 178),
+            Size = UDim2.new(1, 0, 0, 16),
+            ZIndex = 941,
+            Parent = card,
+        }, {
+            Services.ListLayout(6, Enum.FillDirection.Horizontal, Enum.HorizontalAlignment.Left, Enum.VerticalAlignment.Center),
+        })
+
+        local presets = {
+            Color3.fromRGB(139, 92, 246),
+            Color3.fromRGB(56, 189, 248),
+            Color3.fromRGB(52, 211, 153),
+            Color3.fromRGB(251, 191, 36),
+            Color3.fromRGB(244, 63, 94),
+            Color3.fromRGB(217, 70, 239),
+            Color3.fromRGB(255, 255, 255),
+        }
+
+        local function syncVisuals(emit)
+            local c = Color3.fromHSV(h, s, v)
+            svSquare.BackgroundColor3 = Color3.fromHSV(h, 1, 1)
+            svCursor.Position = UDim2.fromScale(s, 1 - v)
+            svCursor.BackgroundColor3 = c
+            hueCursor.Position = UDim2.new(0.5, 0, h, 0)
+            alphaFill.Size = UDim2.fromScale(alpha, 1)
+            alphaFill.BackgroundColor3 = c
+            alphaThumb.Position = UDim2.fromScale(alpha, 0.5)
+            hexBox.Text = Services.ColorToHex(c)
+            if emit and type(currentCallback) == "function" then
+                pcall(currentCallback, c, alpha)
+            end
+        end
+
+        for i, pCol in ipairs(presets) do
+            local dot = Services.Create("TextButton", {
+                BackgroundColor3 = pCol,
+                Size = UDim2.fromOffset(15, 15),
+                Text = "",
+                AutoButtonColor = false,
+                LayoutOrder = i,
+                ZIndex = 942,
+                Parent = presetRow,
+            }, { Services.Corner(99) })
+            Services.Stroke(Color3.fromRGB(255, 255, 255), 1, 0.65).Parent = dot
+            dot.MouseButton1Click:Connect(function()
+                h, s, v = pCol:ToHSV()
+                syncVisuals(true)
+            end)
+        end
+
+        local function updateSV(pos)
+            local ap, as = svSquare.AbsolutePosition, svSquare.AbsoluteSize
+            s = Services.Clamp((pos.X - ap.X) / math.max(1, as.X), 0, 1)
+            v = 1 - Services.Clamp((pos.Y - ap.Y) / math.max(1, as.Y), 0, 1)
+            syncVisuals(true)
+        end
+        local function updateHue(pos)
+            local ap, as = hueBar.AbsolutePosition, hueBar.AbsoluteSize
+            h = Services.Clamp((pos.Y - ap.Y) / math.max(1, as.Y), 0, 1)
+            syncVisuals(true)
+        end
+        local function updateAlpha(pos)
+            local ap, as = alphaBar.AbsolutePosition, alphaBar.AbsoluteSize
+            alpha = Services.Clamp((pos.X - ap.X) / math.max(1, as.X), 0, 1)
+            syncVisuals(true)
+        end
+
+        svSquare.InputBegan:Connect(function(i) if isDown(i) then dragSV = true updateSV(i.Position) end end)
+        hueBar.InputBegan:Connect(function(i) if isDown(i) then dragHue = true updateHue(i.Position) end end)
+        alphaBar.InputBegan:Connect(function(i) if isDown(i) then dragAlpha = true updateAlpha(i.Position) end end)
+
+        if UIS then
+            maid:Connect(UIS.InputChanged, function(i)
+                if isMove(i) then
+                    if dragSV then updateSV(i.Position) end
+                    if dragHue then updateHue(i.Position) end
+                    if dragAlpha then updateAlpha(i.Position) end
+                end
+            end)
+            maid:Connect(UIS.InputEnded, function(i)
+                if isDown(i) then
+                    dragSV, dragHue, dragAlpha = false, false, false
+                end
+            end)
+            maid:Connect(UIS.InputBegan, function(i)
+                if card.Visible and isDown(i) then
+                    local p = i.Position
+                    local ap, as = card.AbsolutePosition, card.AbsoluteSize
+                    local insideCard = p.X >= ap.X and p.X <= ap.X + as.X and p.Y >= ap.Y and p.Y <= ap.Y + as.Y
+                    local insideAnchor = false
+                    if currentAnchor and currentAnchor.AbsolutePosition then
+                        local aa, az = currentAnchor.AbsolutePosition, currentAnchor.AbsoluteSize
+                        insideAnchor = p.X >= aa.X and p.X <= aa.X + az.X and p.Y >= aa.Y and p.Y <= aa.Y + az.Y
+                    end
+                    if not insideCard and not insideAnchor then
+                        mgr:Close()
+                    end
+                end
+            end)
+        end
+
+        hexBox.FocusLost:Connect(function()
+            local parsed = Services.HexToColor(hexBox.Text)
+            if parsed then
+                h, s, v = parsed:ToHSV()
+                syncVisuals(true)
+            else
+                hexBox.Text = Services.ColorToHex(Color3.fromHSV(h, s, v))
+            end
+        end)
+
+        doneBtn.MouseButton1Click:Connect(function()
+            mgr:Close()
+        end)
+
+        function mgr:Open(anchor, initialColor, initialAlpha, onChanged)
+            if card.Visible and currentAnchor == anchor then
+                self:Close()
+                return
+            end
+            currentAnchor = anchor
+            currentCallback = onChanged
+            if typeof(initialColor) == "Color3" then
+                h, s, v = initialColor:ToHSV()
+            end
+            alpha = Services.Clamp(tonumber(initialAlpha) or 1, 0, 1)
+            syncVisuals(false)
+
+            local vp = Services.GetViewportSize()
+            local ap = anchor and anchor.AbsolutePosition or Vector2.new(vp.X * 0.5, vp.Y * 0.5)
+            local az = anchor and anchor.AbsoluteSize or Vector2.new(20, 20)
+            local x = ap.X - 220 - 8
+            if x < 12 then
+                x = math.min(vp.X - 232, ap.X + az.X + 8)
+            end
+            local y = Services.Clamp(ap.Y - 12, 12, math.max(12, vp.Y - 226))
+            card.Position = UDim2.fromOffset(math.floor(x + 0.5), math.floor(y + 0.5))
+            card.Visible = true
+            card.BackgroundTransparency = 0.25
+            Animation.Tween(card, { BackgroundTransparency = 0.03 }, 0.16)
+        end
+
+        function mgr:Close()
+            card.Visible = false
+            currentAnchor = nil
+            currentCallback = nil
+            dragSV, dragHue, dragAlpha = false, false, false
+        end
+
+        function mgr:IsOpen()
+            return card.Visible
+        end
+
+        maid:Give(card)
+        return mgr
+    end
+
+    return ColorPopover
+end
+
 -- ── Module: components/Helpers ─────────────────────────────────────────
 __AkyrisModules["components/Helpers"] = function(require)
     --[[
@@ -4213,10 +4823,12 @@ __AkyrisModules["components/Basic"] = function(require)
                 Color3.fromRGB(255, 255, 255),
             }
             local col = typeof(cpOpts.Default) == "Color3" and cpOpts.Default or presets[1]
+            local alpha = Services.Clamp(tonumber(cpOpts.DefaultAlpha) or 1, 0, 1)
             local presetIdx = 1
 
             local swatch = Services.Create("TextButton", {
                 BackgroundColor3 = col,
+                BackgroundTransparency = 1 - alpha,
                 Size = UDim2.fromOffset(20, 20),
                 Text = "",
                 AutoButtonColor = false,
@@ -4228,32 +4840,47 @@ __AkyrisModules["components/Basic"] = function(require)
             })
             Services.Stroke(Color3.fromRGB(255, 255, 255), 1, 0.55).Parent = swatch
 
-            local function setColor(newCol, silent)
+            local function setColor(newCol, silent, newAlpha)
+                if type(newCol) == "table" and newCol.__type == "Color3A" then
+                    newAlpha = newCol.alpha
+                    newCol = newCol.color
+                end
                 if typeof(newCol) ~= "Color3" then return end
                 col = newCol
+                if newAlpha ~= nil then
+                    alpha = Services.Clamp(tonumber(newAlpha) or 1, 0, 1)
+                end
                 swatch.BackgroundColor3 = col
+                swatch.BackgroundTransparency = 1 - alpha
                 Helpers.EmitFlag(ctx, cpOpts.Flag, col)
                 if not silent then
-                    Services.SpawnCallback(cpOpts.Callback, ctx.OnError, col)
+                    Services.SpawnCallback(cpOpts.Callback, ctx.OnError, col, alpha)
                 end
             end
 
             swatch.MouseButton1Click:Connect(function()
-                presetIdx = (presetIdx % #presets) + 1
-                setColor(presets[presetIdx], false)
+                if ctx.ColorPopover then
+                    ctx.ColorPopover:Open(swatch, col, alpha, function(pickedCol, pickedAlpha)
+                        setColor(pickedCol, false, pickedAlpha)
+                    end)
+                else
+                    presetIdx = (presetIdx % #presets) + 1
+                    setColor(presets[presetIdx], false, alpha)
+                end
             end)
 
             if cpOpts.Flag and ctx.Config then
                 ctx.Config:Register(cpOpts.Flag, {
                     Type = "ColorPicker",
-                    Get = function() return col end,
+                    Get = function() return { __type = "Color3A", color = col, alpha = alpha } end,
                     Set = function(c, s) setColor(c, s) end,
                 })
             end
 
             return {
-                Get = function() return col end,
-                Set = function(_, c, s) setColor(c, s) end,
+                Get = function() return col, alpha end,
+                GetAlpha = function() return alpha end,
+                Set = function(_, c, s, a) setColor(c, s, a) end,
             }
         end
 
@@ -4906,16 +5533,40 @@ __AkyrisModules["components/Interactive"] = function(require)
             end)
         end
 
+        local function closeDropdown()
+            if not expanded then return end
+            expanded = false
+            heightSpring:SetTarget(44)
+            Animation.Tween(chevHolder, { Rotation = 0 }, "Fast")
+            Animation.Tween(stroke, { Transparency = themeMgr.Current.BorderTransparency }, "Fast")
+            if ctx.DropdownController and ctx.DropdownController.Active == closeDropdown then
+                ctx.DropdownController.Active = nil
+            end
+        end
+
         headerBtn.MouseButton1Click:Connect(function()
-            expanded = not expanded
             if expanded then
+                closeDropdown()
+            else
+                if ctx.DropdownController and ctx.DropdownController.Active and ctx.DropdownController.Active ~= closeDropdown then
+                    pcall(ctx.DropdownController.Active)
+                end
+                expanded = true
+                if ctx.DropdownController then
+                    ctx.DropdownController.Active = closeDropdown
+                end
                 heightSpring:SetTarget(computeExpandedHeight(getVisibleCount()))
                 Animation.Tween(chevHolder, { Rotation = 180 }, "Fast")
                 Animation.Tween(stroke, { Transparency = themeMgr.Current.BorderStrongTransparency }, "Fast")
-            else
-                heightSpring:SetTarget(44)
-                Animation.Tween(chevHolder, { Rotation = 0 }, "Fast")
-                Animation.Tween(stroke, { Transparency = themeMgr.Current.BorderTransparency }, "Fast")
+            end
+        end)
+
+        ctx.Maid:Connect(UIS.InputBegan, function(input)
+            if not expanded or not isPointerDown(input) then return end
+            local p = input.Position
+            local ap, as = card.AbsolutePosition, card.AbsoluteSize
+            if p.X < ap.X or p.X > ap.X + as.X or p.Y < ap.Y or p.Y > ap.Y + as.Y then
+                closeDropdown()
             end
         end)
 
@@ -5757,8 +6408,24 @@ __AkyrisModules["components/Interactive"] = function(require)
         if options.Flag and ctx.Config then
             ctx.Config:Register(options.Flag, {
                 Type = "ColorPicker",
-                Get = function() return color end,
-                Set = function(c, silent) api:Set(c, silent) end,
+                Get = function()
+                    if hasAlpha then
+                        return { __type = "Color3A", color = color, alpha = alpha }
+                    end
+                    return color
+                end,
+                Set = function(c, silent)
+                    if type(c) == "table" and c.__type == "Color3A" then
+                        if typeof(c.color) == "Color3" then
+                            api:Set(c.color, silent)
+                        end
+                        if c.alpha ~= nil then
+                            api:SetAlpha(c.alpha, silent)
+                        end
+                    else
+                        api:Set(c, silent)
+                    end
+                end,
             })
         end
 
@@ -6244,7 +6911,7 @@ __AkyrisModules["Akyris"] = function(require)
         ║                       AKYRIS HUB UI                          ║
         ║        Private Internal Roblox Luau UI Library               ║
         ║            Exclusively for Akyris Hub (Not Public)           ║
-        ║                      Version 2.1.0                           ║
+        ║                      Version 1.0                           ║
         ╚══════════════════════════════════════════════════════════════╝
     ]]
 
@@ -6258,12 +6925,14 @@ __AkyrisModules["Akyris"] = function(require)
     local KeySystem = require("features/KeySystem")
     local Tooltip = require("features/Tooltip")
     local KeybindHUD = require("features/KeybindHUD")
+    local Loader = require("features/Loader")
+    local ColorPopover = require("features/ColorPopover")
     local Basic = require("components/Basic")
     local Interactive = require("components/Interactive")
     local Extras = require("components/Extras")
 
     local Akyris = {
-        Version = "2.1.0",
+        Version = "1.0",
         Themes = Themes.Presets,
         ThemeOrder = Themes.Order,
         Flags = {},
@@ -6330,8 +6999,17 @@ __AkyrisModules["Akyris"] = function(require)
         local notifyMgr = Notify.CreateManager(screenGui, themeMgr, maid)
         local tooltipMgr = Tooltip.CreateManager(screenGui, themeMgr, maid)
         local keybindHUD = KeybindHUD.CreateManager(screenGui, themeMgr, maid, options.KeybindHUD == true)
+        local colorPopover = ColorPopover.CreateManager(screenGui, themeMgr, maid)
+        local dropdownController = { Active = nil }
         local flagChanged = Services.Signal.new()
         maid:Give(flagChanged)
+
+        -- Optional animated splash loader before window appears
+        if type(options.Loader) == "table" and options.Loader.Enabled ~= false then
+            Loader.Show(screenGui, themeMgr, options.Loader)
+        elseif options.Loader == true then
+            Loader.Show(screenGui, themeMgr, { Title = titleText, Subtitle = subtitleText })
+        end
 
         -- Optional Key System Gate
         if type(options.KeySystem) == "table" and options.KeySystem.Enabled ~= false then
@@ -7487,6 +8165,52 @@ __AkyrisModules["Akyris"] = function(require)
             applySidebarCollapsed(collapsed == true)
         end
 
+        -- Responsive Mobile Bottom Tab Dock (auto-activates when viewport width < 700)
+        local mobileDock = Services.Create("Frame", {
+            Name = "AkyrisMobileDock",
+            AnchorPoint = Vector2.new(0.5, 1),
+            Position = UDim2.new(0.5, 0, 1, -8),
+            Size = UDim2.new(1, -20, 0, 44),
+            BackgroundColor3 = themeMgr.Current.Sidebar,
+            BackgroundTransparency = 0.08,
+            BorderSizePixel = 0,
+            Visible = false,
+            ZIndex = 40,
+            Parent = main,
+        }, {
+            Services.Corner(12),
+            Services.Padding(0, 8, 0, 8),
+            Services.ListLayout(6, Enum.FillDirection.Horizontal, Enum.HorizontalAlignment.Center, Enum.VerticalAlignment.Center),
+        })
+        themeMgr:Bind(mobileDock, "BackgroundColor3", "Sidebar")
+        Services.Stroke(themeMgr.Current.Border, 1, 0.84).Parent = mobileDock
+
+        local mobileDockMode = false
+        local function applyResponsiveLayout()
+            local curVp = Services.GetViewportSize()
+            local wantDock = (curVp.X < 700) or options.MobileDock == true
+            if wantDock == mobileDockMode then return end
+            mobileDockMode = wantDock
+            if mobileDockMode then
+                sidebar.Visible = false
+                mobileDock.Visible = true
+                contentHost.Position = UDim2.fromOffset(0, topbarH)
+                contentHost.Size = UDim2.new(1, 0, 1, -topbarH - 56)
+            else
+                mobileDock.Visible = false
+                sidebar.Visible = true
+                local wi = sidebarCollapsed and 58 or sidebarW
+                contentHost.Position = UDim2.fromOffset(wi, topbarH)
+                contentHost.Size = UDim2.new(1, -wi, 1, -topbarH)
+            end
+        end
+        Window.ApplyResponsiveLayout = applyResponsiveLayout
+        if workspace and workspace.CurrentCamera and workspace.CurrentCamera.GetPropertyChangedSignal then
+            pcall(function()
+                maid:Connect(workspace.CurrentCamera:GetPropertyChangedSignal("ViewportSize"), applyResponsiveLayout)
+            end)
+        end
+
         function Window:Notify(opts)
             return notifyMgr:Push(opts)
         end
@@ -8056,6 +8780,8 @@ __AkyrisModules["Akyris"] = function(require)
                     FlagChanged = flagChanged,
                     Tooltip = tooltipMgr,
                     KeybindHUD = keybindHUD,
+                    ColorPopover = colorPopover,
+                    DropdownController = dropdownController,
                     Notify = notifyMgr,
                     Maid = maid,
                     SearchIndex = searchIndex,
@@ -8088,6 +8814,134 @@ __AkyrisModules["Akyris"] = function(require)
                 return Section
             end
 
+            -- Full Sub-Tabs inside a Tab (swaps entire dual-column section views smoothly)
+            function Tab:AddSubTabs(subOpts)
+                subOpts = subOpts or {}
+                local names = subOpts.Tabs or subOpts.Options or { "General", "Advanced" }
+                local bar = Services.Create("Frame", {
+                    Name = "SubTabBar",
+                    BackgroundColor3 = themeMgr.Current.Input,
+                    Size = UDim2.new(1, 0, 0, 34),
+                    ZIndex = 15,
+                    Parent = leftCol,
+                }, {
+                    Services.Corner(9),
+                    Services.Padding(3, 3, 3, 3),
+                })
+                themeMgr:Bind(bar, "BackgroundColor3", "Input")
+                Services.Stroke(themeMgr.Current.Border, 1, 0.90).Parent = bar
+
+                local count = math.max(1, #names)
+                local subPill = Services.Create("Frame", {
+                    Size = UDim2.new(1 / count, 0, 1, 0),
+                    Position = UDim2.fromScale(0, 0),
+                    BackgroundColor3 = themeMgr.Current.Accent,
+                    ZIndex = 16,
+                    Parent = bar,
+                }, { Services.Corner(7) })
+                themeMgr:Bind(subPill, "BackgroundColor3", "Accent")
+                local subSpring = Animation.Spring.new(0, 380, 28, function(xs)
+                    subPill.Position = UDim2.fromScale(xs, 0)
+                end)
+                maid:Give(subSpring)
+
+                local subWrap = Services.Create("Frame", {
+                    BackgroundTransparency = 1,
+                    Size = UDim2.new(1, 0, 0, 0),
+                    AutomaticSize = Enum.AutomaticSize.Y,
+                    ZIndex = 14,
+                    Parent = leftCol,
+                })
+
+                local subBtns = {}
+                local subPages = {}
+                local subAPIs = {}
+                local activeIdx = 1
+
+                local function selectSub(idx)
+                    activeIdx = idx
+                    subSpring:SetTarget((idx - 1) / count)
+                    for i, b in ipairs(subBtns) do
+                        Animation.Tween(b, { TextColor3 = i == idx and Color3.fromRGB(255, 255, 255) or themeMgr.Current.TextMuted }, "Fast")
+                    end
+                    for i, pg in ipairs(subPages) do
+                        pg.Visible = (i == idx)
+                    end
+                end
+
+                for i, sName in ipairs(names) do
+                    local btn = Services.Create("TextButton", {
+                        BackgroundTransparency = 1,
+                        Position = UDim2.fromScale((i - 1) / count, 0),
+                        Size = UDim2.new(1 / count, 0, 1, 0),
+                        Font = Enum.Font.GothamSemibold,
+                        Text = tostring(sName),
+                        TextSize = 11,
+                        TextColor3 = i == 1 and Color3.fromRGB(255, 255, 255) or themeMgr.Current.TextMuted,
+                        AutoButtonColor = false,
+                        ZIndex = 17,
+                        Parent = bar,
+                    })
+                    table.insert(subBtns, btn)
+
+                    local subBody = Services.Create("Frame", {
+                        Name = "SubPage_" .. tostring(sName),
+                        BackgroundTransparency = 1,
+                        Size = UDim2.new(1, 0, 0, 0),
+                        AutomaticSize = Enum.AutomaticSize.Y,
+                        Visible = (i == 1),
+                        ZIndex = 14,
+                        Parent = subWrap,
+                    }, {
+                        Services.ListLayout(8, Enum.FillDirection.Vertical),
+                    })
+                    table.insert(subPages, subBody)
+
+                    local subOrder = 0
+                    local subCtx = {
+                        Tab = Tab,
+                        SectionName = tabName .. " / " .. tostring(sName),
+                        Theme = themeMgr,
+                        Config = configMgr,
+                        Flags = flags,
+                        Elements = elements,
+                        FlagChanged = flagChanged,
+                        Tooltip = tooltipMgr,
+                        KeybindHUD = keybindHUD,
+                        ColorPopover = colorPopover,
+                        DropdownController = dropdownController,
+                        Notify = notifyMgr,
+                        Maid = maid,
+                        SearchIndex = searchIndex,
+                        OnError = onCallbackError,
+                        NextOrder = function() subOrder += 1 return subOrder end,
+                    }
+                    local subAPI = {
+                        Name = tostring(sName),
+                        Select = function() selectSub(i) end,
+                        AddLabel = function(_, o) return Basic.AddLabel(subBody, subCtx, o) end,
+                        AddDivider = function(_, o) return Basic.AddDivider(subBody, subCtx, o) end,
+                        AddParagraph = function(_, o) return Basic.AddParagraph(subBody, subCtx, o) end,
+                        AddButton = function(_, o) return Basic.AddButton(subBody, subCtx, o) end,
+                        AddToggle = function(_, o) return Basic.AddToggle(subBody, subCtx, o) end,
+                        AddSlider = function(_, o) return Interactive.AddSlider(subBody, subCtx, o) end,
+                        AddDropdown = function(_, o) return Interactive.AddDropdown(subBody, subCtx, o) end,
+                        AddInput = function(_, o) return Interactive.AddInput(subBody, subCtx, o) end,
+                        AddKeybind = function(_, o) return Interactive.AddKeybind(subBody, subCtx, o) end,
+                        AddColorPicker = function(_, o) return Interactive.AddColorPicker(subBody, subCtx, o) end,
+                        AddProgressBar = function(_, o) return Extras.AddProgressBar(subBody, subCtx, o) end,
+                        AddStatCard = function(_, o) return Extras.AddStatCard(subBody, subCtx, o) end,
+                        AddSegmented = function(_, o) return Extras.AddSegmented(subBody, subCtx, o) end,
+                    }
+                    subAPIs[tostring(sName)] = subAPI
+                    subAPIs[i] = subAPI
+
+                    btn.MouseButton1Click:Connect(function() selectSub(i) end)
+                end
+
+                return subAPIs
+            end
+
             -- Direct Tab:AddX shortcuts delegate to a default section seamlessly
             local function ensureDefaultSection()
                 if not Tab._defaultSection then
@@ -8109,6 +8963,22 @@ __AkyrisModules["Akyris"] = function(require)
             function Tab:AddProgressBar(o) return ensureDefaultSection():AddProgressBar(o) end
             function Tab:AddStatCard(o) return ensureDefaultSection():AddStatCard(o) end
             function Tab:AddSegmented(o) return ensureDefaultSection():AddSegmented(o) end
+
+            -- Sync icon button into Mobile Bottom Dock
+            local dockBtn = Services.Create("TextButton", {
+                BackgroundColor3 = themeMgr.Current.Accent,
+                BackgroundTransparency = 1,
+                Size = UDim2.fromOffset(36, 32),
+                Text = "",
+                AutoButtonColor = false,
+                ZIndex = 41,
+                Parent = mobileDock,
+            }, { Services.Corner(8) })
+            Icons.Render(dockBtn, tabOpts.Icon or "diamond", themeMgr.Current.TextMuted, 15, 42)
+            dockBtn.MouseButton1Click:Connect(function()
+                selectTab(Tab)
+            end)
+            Tab._dockBtn = dockBtn
 
             table.insert(tabs, Tab)
             if #tabs == 1 then
@@ -8223,6 +9093,7 @@ __AkyrisModules["Akyris"] = function(require)
                 Options = configMgr:List(),
                 Placeholder = "No saved configs yet",
                 AllowEmpty = true,
+                Searchable = true,
                 Callback = function(sel)
                     selectedCfg = sel
                     if sel ~= "" then
@@ -8310,6 +9181,34 @@ __AkyrisModules["Akyris"] = function(require)
             })
 
             cfgSec:AddButton({
+                Name = "Reset to Defaults",
+                Description = "Restores all hub settings to default values",
+                Icon = "refresh",
+                Callback = function()
+                    Window:Dialog({
+                        Title = "Reset All Settings?",
+                        Content = "Every registered Akyris Hub flag will be restored to its default value.",
+                        Buttons = {
+                            { Text = "Cancel", Style = "default" },
+                            {
+                                Text = "Reset",
+                                Style = "danger",
+                                Callback = function()
+                                    local ok, count = configMgr:ResetToDefaults(false)
+                                    notifyMgr:Push({
+                                        Title = "Defaults Restored",
+                                        Content = string.format("Reset %d settings back to default.", count or 0),
+                                        Type = ok and "info" or "error",
+                                        Duration = 3,
+                                    })
+                                end,
+                            },
+                        },
+                    })
+                end,
+            })
+
+            cfgSec:AddButton({
                 Name = "Delete Config",
                 Style = "danger",
                 Icon = "trash",
@@ -8339,6 +9238,47 @@ __AkyrisModules["Akyris"] = function(require)
             })
 
             return sTab
+        end
+
+        ----------------------------------------------------------------------------
+        -- BUILT-IN ONE-LINE CHANGELOG / UPDATE LOG TAB
+        ----------------------------------------------------------------------------
+        function Window:AddChangelogTab(entries, tabName)
+            entries = entries or {
+                {
+                    Version = "v1.0",
+                    Date = "Internal Release",
+                    Badge = "LATEST",
+                    Notes = {
+                        "Initial private Akyris Hub UI framework (v1.0)",
+                        "Damped spring physics, 6 live themes, Ctrl+K Command Palette",
+                        "Inline Toggle Keybind & floating HSV+Alpha ColorPicker popover",
+                        "Reactive DependsOn visibility, Keybinds HUD, collapsible sidebar rail",
+                        "Sub-Tabs, ProgressBar, StatCard, Segmented, Splash Loader & Mobile Dock",
+                        "JSON Config Manager with Alpha persistence, Import/Export & Reset",
+                    },
+                },
+            }
+            local cTab = self:AddTab({
+                Name = tabName or "Changelog",
+                Icon = "clock",
+                Title = "Akyris Hub Changelog",
+                Description = "Internal release notes and module status.",
+                Columns = 1,
+            })
+            for _, entry in ipairs(entries) do
+                local sec = cTab:AddSection({ Name = tostring(entry.Version or "v1.0") .. (entry.Date and ("  —  " .. tostring(entry.Date)) or "") })
+                local bodyLines = {}
+                for _, line in ipairs(entry.Notes or {}) do
+                    table.insert(bodyLines, "• " .. tostring(line))
+                end
+                sec:AddParagraph({
+                    Title = entry.Title or "Changes",
+                    Badge = entry.Badge,
+                    Content = table.concat(bodyLines, "\n"),
+                })
+            end
+            return cTab
         end
 
         function Window:Destroy()
@@ -8390,7 +9330,24 @@ __AkyrisModules["Akyris"] = function(require)
             dragCtrl.SetPosition(pos, instant)
         end
 
+        applyResponsiveLayout()
         return Window
+    end
+
+    function Akyris:ShowLoader(opts)
+        local parent = Services.GetGuiParent()
+        if not parent then return end
+        local sg = Services.Create("ScreenGui", {
+            Name = Services.RandomName("AkyrisLoader_"),
+            IgnoreGuiInset = true,
+            ResetOnSpawn = false,
+            DisplayOrder = 250,
+            Parent = parent,
+        })
+        local tm = Themes.CreateManager((opts and opts.Theme) or "Obsidian Glass")
+        Loader.Show(sg, tm, opts)
+        tm:Destroy()
+        sg:Destroy()
     end
 
     function Akyris:Notify(opts)

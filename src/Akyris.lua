@@ -3,7 +3,7 @@
     ║                       AKYRIS HUB UI                          ║
     ║        Private Internal Roblox Luau UI Library               ║
     ║            Exclusively for Akyris Hub (Not Public)           ║
-    ║                      Version 2.1.0                           ║
+    ║                      Version 1.0                           ║
     ╚══════════════════════════════════════════════════════════════╝
 ]]
 
@@ -17,12 +17,14 @@ local Notify = require("features/Notify")
 local KeySystem = require("features/KeySystem")
 local Tooltip = require("features/Tooltip")
 local KeybindHUD = require("features/KeybindHUD")
+local Loader = require("features/Loader")
+local ColorPopover = require("features/ColorPopover")
 local Basic = require("components/Basic")
 local Interactive = require("components/Interactive")
 local Extras = require("components/Extras")
 
 local Akyris = {
-    Version = "2.1.0",
+    Version = "1.0",
     Themes = Themes.Presets,
     ThemeOrder = Themes.Order,
     Flags = {},
@@ -89,8 +91,17 @@ function Akyris:CreateWindow(options)
     local notifyMgr = Notify.CreateManager(screenGui, themeMgr, maid)
     local tooltipMgr = Tooltip.CreateManager(screenGui, themeMgr, maid)
     local keybindHUD = KeybindHUD.CreateManager(screenGui, themeMgr, maid, options.KeybindHUD == true)
+    local colorPopover = ColorPopover.CreateManager(screenGui, themeMgr, maid)
+    local dropdownController = { Active = nil }
     local flagChanged = Services.Signal.new()
     maid:Give(flagChanged)
+
+    -- Optional animated splash loader before window appears
+    if type(options.Loader) == "table" and options.Loader.Enabled ~= false then
+        Loader.Show(screenGui, themeMgr, options.Loader)
+    elseif options.Loader == true then
+        Loader.Show(screenGui, themeMgr, { Title = titleText, Subtitle = subtitleText })
+    end
 
     -- Optional Key System Gate
     if type(options.KeySystem) == "table" and options.KeySystem.Enabled ~= false then
@@ -1246,6 +1257,52 @@ function Akyris:CreateWindow(options)
         applySidebarCollapsed(collapsed == true)
     end
 
+    -- Responsive Mobile Bottom Tab Dock (auto-activates when viewport width < 700)
+    local mobileDock = Services.Create("Frame", {
+        Name = "AkyrisMobileDock",
+        AnchorPoint = Vector2.new(0.5, 1),
+        Position = UDim2.new(0.5, 0, 1, -8),
+        Size = UDim2.new(1, -20, 0, 44),
+        BackgroundColor3 = themeMgr.Current.Sidebar,
+        BackgroundTransparency = 0.08,
+        BorderSizePixel = 0,
+        Visible = false,
+        ZIndex = 40,
+        Parent = main,
+    }, {
+        Services.Corner(12),
+        Services.Padding(0, 8, 0, 8),
+        Services.ListLayout(6, Enum.FillDirection.Horizontal, Enum.HorizontalAlignment.Center, Enum.VerticalAlignment.Center),
+    })
+    themeMgr:Bind(mobileDock, "BackgroundColor3", "Sidebar")
+    Services.Stroke(themeMgr.Current.Border, 1, 0.84).Parent = mobileDock
+
+    local mobileDockMode = false
+    local function applyResponsiveLayout()
+        local curVp = Services.GetViewportSize()
+        local wantDock = (curVp.X < 700) or options.MobileDock == true
+        if wantDock == mobileDockMode then return end
+        mobileDockMode = wantDock
+        if mobileDockMode then
+            sidebar.Visible = false
+            mobileDock.Visible = true
+            contentHost.Position = UDim2.fromOffset(0, topbarH)
+            contentHost.Size = UDim2.new(1, 0, 1, -topbarH - 56)
+        else
+            mobileDock.Visible = false
+            sidebar.Visible = true
+            local wi = sidebarCollapsed and 58 or sidebarW
+            contentHost.Position = UDim2.fromOffset(wi, topbarH)
+            contentHost.Size = UDim2.new(1, -wi, 1, -topbarH)
+        end
+    end
+    Window.ApplyResponsiveLayout = applyResponsiveLayout
+    if workspace and workspace.CurrentCamera and workspace.CurrentCamera.GetPropertyChangedSignal then
+        pcall(function()
+            maid:Connect(workspace.CurrentCamera:GetPropertyChangedSignal("ViewportSize"), applyResponsiveLayout)
+        end)
+    end
+
     function Window:Notify(opts)
         return notifyMgr:Push(opts)
     end
@@ -1815,6 +1872,8 @@ function Akyris:CreateWindow(options)
                 FlagChanged = flagChanged,
                 Tooltip = tooltipMgr,
                 KeybindHUD = keybindHUD,
+                ColorPopover = colorPopover,
+                DropdownController = dropdownController,
                 Notify = notifyMgr,
                 Maid = maid,
                 SearchIndex = searchIndex,
@@ -1847,6 +1906,134 @@ function Akyris:CreateWindow(options)
             return Section
         end
 
+        -- Full Sub-Tabs inside a Tab (swaps entire dual-column section views smoothly)
+        function Tab:AddSubTabs(subOpts)
+            subOpts = subOpts or {}
+            local names = subOpts.Tabs or subOpts.Options or { "General", "Advanced" }
+            local bar = Services.Create("Frame", {
+                Name = "SubTabBar",
+                BackgroundColor3 = themeMgr.Current.Input,
+                Size = UDim2.new(1, 0, 0, 34),
+                ZIndex = 15,
+                Parent = leftCol,
+            }, {
+                Services.Corner(9),
+                Services.Padding(3, 3, 3, 3),
+            })
+            themeMgr:Bind(bar, "BackgroundColor3", "Input")
+            Services.Stroke(themeMgr.Current.Border, 1, 0.90).Parent = bar
+
+            local count = math.max(1, #names)
+            local subPill = Services.Create("Frame", {
+                Size = UDim2.new(1 / count, 0, 1, 0),
+                Position = UDim2.fromScale(0, 0),
+                BackgroundColor3 = themeMgr.Current.Accent,
+                ZIndex = 16,
+                Parent = bar,
+            }, { Services.Corner(7) })
+            themeMgr:Bind(subPill, "BackgroundColor3", "Accent")
+            local subSpring = Animation.Spring.new(0, 380, 28, function(xs)
+                subPill.Position = UDim2.fromScale(xs, 0)
+            end)
+            maid:Give(subSpring)
+
+            local subWrap = Services.Create("Frame", {
+                BackgroundTransparency = 1,
+                Size = UDim2.new(1, 0, 0, 0),
+                AutomaticSize = Enum.AutomaticSize.Y,
+                ZIndex = 14,
+                Parent = leftCol,
+            })
+
+            local subBtns = {}
+            local subPages = {}
+            local subAPIs = {}
+            local activeIdx = 1
+
+            local function selectSub(idx)
+                activeIdx = idx
+                subSpring:SetTarget((idx - 1) / count)
+                for i, b in ipairs(subBtns) do
+                    Animation.Tween(b, { TextColor3 = i == idx and Color3.fromRGB(255, 255, 255) or themeMgr.Current.TextMuted }, "Fast")
+                end
+                for i, pg in ipairs(subPages) do
+                    pg.Visible = (i == idx)
+                end
+            end
+
+            for i, sName in ipairs(names) do
+                local btn = Services.Create("TextButton", {
+                    BackgroundTransparency = 1,
+                    Position = UDim2.fromScale((i - 1) / count, 0),
+                    Size = UDim2.new(1 / count, 0, 1, 0),
+                    Font = Enum.Font.GothamSemibold,
+                    Text = tostring(sName),
+                    TextSize = 11,
+                    TextColor3 = i == 1 and Color3.fromRGB(255, 255, 255) or themeMgr.Current.TextMuted,
+                    AutoButtonColor = false,
+                    ZIndex = 17,
+                    Parent = bar,
+                })
+                table.insert(subBtns, btn)
+
+                local subBody = Services.Create("Frame", {
+                    Name = "SubPage_" .. tostring(sName),
+                    BackgroundTransparency = 1,
+                    Size = UDim2.new(1, 0, 0, 0),
+                    AutomaticSize = Enum.AutomaticSize.Y,
+                    Visible = (i == 1),
+                    ZIndex = 14,
+                    Parent = subWrap,
+                }, {
+                    Services.ListLayout(8, Enum.FillDirection.Vertical),
+                })
+                table.insert(subPages, subBody)
+
+                local subOrder = 0
+                local subCtx = {
+                    Tab = Tab,
+                    SectionName = tabName .. " / " .. tostring(sName),
+                    Theme = themeMgr,
+                    Config = configMgr,
+                    Flags = flags,
+                    Elements = elements,
+                    FlagChanged = flagChanged,
+                    Tooltip = tooltipMgr,
+                    KeybindHUD = keybindHUD,
+                    ColorPopover = colorPopover,
+                    DropdownController = dropdownController,
+                    Notify = notifyMgr,
+                    Maid = maid,
+                    SearchIndex = searchIndex,
+                    OnError = onCallbackError,
+                    NextOrder = function() subOrder += 1 return subOrder end,
+                }
+                local subAPI = {
+                    Name = tostring(sName),
+                    Select = function() selectSub(i) end,
+                    AddLabel = function(_, o) return Basic.AddLabel(subBody, subCtx, o) end,
+                    AddDivider = function(_, o) return Basic.AddDivider(subBody, subCtx, o) end,
+                    AddParagraph = function(_, o) return Basic.AddParagraph(subBody, subCtx, o) end,
+                    AddButton = function(_, o) return Basic.AddButton(subBody, subCtx, o) end,
+                    AddToggle = function(_, o) return Basic.AddToggle(subBody, subCtx, o) end,
+                    AddSlider = function(_, o) return Interactive.AddSlider(subBody, subCtx, o) end,
+                    AddDropdown = function(_, o) return Interactive.AddDropdown(subBody, subCtx, o) end,
+                    AddInput = function(_, o) return Interactive.AddInput(subBody, subCtx, o) end,
+                    AddKeybind = function(_, o) return Interactive.AddKeybind(subBody, subCtx, o) end,
+                    AddColorPicker = function(_, o) return Interactive.AddColorPicker(subBody, subCtx, o) end,
+                    AddProgressBar = function(_, o) return Extras.AddProgressBar(subBody, subCtx, o) end,
+                    AddStatCard = function(_, o) return Extras.AddStatCard(subBody, subCtx, o) end,
+                    AddSegmented = function(_, o) return Extras.AddSegmented(subBody, subCtx, o) end,
+                }
+                subAPIs[tostring(sName)] = subAPI
+                subAPIs[i] = subAPI
+
+                btn.MouseButton1Click:Connect(function() selectSub(i) end)
+            end
+
+            return subAPIs
+        end
+
         -- Direct Tab:AddX shortcuts delegate to a default section seamlessly
         local function ensureDefaultSection()
             if not Tab._defaultSection then
@@ -1868,6 +2055,22 @@ function Akyris:CreateWindow(options)
         function Tab:AddProgressBar(o) return ensureDefaultSection():AddProgressBar(o) end
         function Tab:AddStatCard(o) return ensureDefaultSection():AddStatCard(o) end
         function Tab:AddSegmented(o) return ensureDefaultSection():AddSegmented(o) end
+
+        -- Sync icon button into Mobile Bottom Dock
+        local dockBtn = Services.Create("TextButton", {
+            BackgroundColor3 = themeMgr.Current.Accent,
+            BackgroundTransparency = 1,
+            Size = UDim2.fromOffset(36, 32),
+            Text = "",
+            AutoButtonColor = false,
+            ZIndex = 41,
+            Parent = mobileDock,
+        }, { Services.Corner(8) })
+        Icons.Render(dockBtn, tabOpts.Icon or "diamond", themeMgr.Current.TextMuted, 15, 42)
+        dockBtn.MouseButton1Click:Connect(function()
+            selectTab(Tab)
+        end)
+        Tab._dockBtn = dockBtn
 
         table.insert(tabs, Tab)
         if #tabs == 1 then
@@ -1982,6 +2185,7 @@ function Akyris:CreateWindow(options)
             Options = configMgr:List(),
             Placeholder = "No saved configs yet",
             AllowEmpty = true,
+            Searchable = true,
             Callback = function(sel)
                 selectedCfg = sel
                 if sel ~= "" then
@@ -2069,6 +2273,34 @@ function Akyris:CreateWindow(options)
         })
 
         cfgSec:AddButton({
+            Name = "Reset to Defaults",
+            Description = "Restores all hub settings to default values",
+            Icon = "refresh",
+            Callback = function()
+                Window:Dialog({
+                    Title = "Reset All Settings?",
+                    Content = "Every registered Akyris Hub flag will be restored to its default value.",
+                    Buttons = {
+                        { Text = "Cancel", Style = "default" },
+                        {
+                            Text = "Reset",
+                            Style = "danger",
+                            Callback = function()
+                                local ok, count = configMgr:ResetToDefaults(false)
+                                notifyMgr:Push({
+                                    Title = "Defaults Restored",
+                                    Content = string.format("Reset %d settings back to default.", count or 0),
+                                    Type = ok and "info" or "error",
+                                    Duration = 3,
+                                })
+                            end,
+                        },
+                    },
+                })
+            end,
+        })
+
+        cfgSec:AddButton({
             Name = "Delete Config",
             Style = "danger",
             Icon = "trash",
@@ -2098,6 +2330,47 @@ function Akyris:CreateWindow(options)
         })
 
         return sTab
+    end
+
+    ----------------------------------------------------------------------------
+    -- BUILT-IN ONE-LINE CHANGELOG / UPDATE LOG TAB
+    ----------------------------------------------------------------------------
+    function Window:AddChangelogTab(entries, tabName)
+        entries = entries or {
+            {
+                Version = "v1.0",
+                Date = "Internal Release",
+                Badge = "LATEST",
+                Notes = {
+                    "Initial private Akyris Hub UI framework (v1.0)",
+                    "Damped spring physics, 6 live themes, Ctrl+K Command Palette",
+                    "Inline Toggle Keybind & floating HSV+Alpha ColorPicker popover",
+                    "Reactive DependsOn visibility, Keybinds HUD, collapsible sidebar rail",
+                    "Sub-Tabs, ProgressBar, StatCard, Segmented, Splash Loader & Mobile Dock",
+                    "JSON Config Manager with Alpha persistence, Import/Export & Reset",
+                },
+            },
+        }
+        local cTab = self:AddTab({
+            Name = tabName or "Changelog",
+            Icon = "clock",
+            Title = "Akyris Hub Changelog",
+            Description = "Internal release notes and module status.",
+            Columns = 1,
+        })
+        for _, entry in ipairs(entries) do
+            local sec = cTab:AddSection({ Name = tostring(entry.Version or "v1.0") .. (entry.Date and ("  —  " .. tostring(entry.Date)) or "") })
+            local bodyLines = {}
+            for _, line in ipairs(entry.Notes or {}) do
+                table.insert(bodyLines, "• " .. tostring(line))
+            end
+            sec:AddParagraph({
+                Title = entry.Title or "Changes",
+                Badge = entry.Badge,
+                Content = table.concat(bodyLines, "\n"),
+            })
+        end
+        return cTab
     end
 
     function Window:Destroy()
@@ -2149,7 +2422,24 @@ function Akyris:CreateWindow(options)
         dragCtrl.SetPosition(pos, instant)
     end
 
+    applyResponsiveLayout()
     return Window
+end
+
+function Akyris:ShowLoader(opts)
+    local parent = Services.GetGuiParent()
+    if not parent then return end
+    local sg = Services.Create("ScreenGui", {
+        Name = Services.RandomName("AkyrisLoader_"),
+        IgnoreGuiInset = true,
+        ResetOnSpawn = false,
+        DisplayOrder = 250,
+        Parent = parent,
+    })
+    local tm = Themes.CreateManager((opts and opts.Theme) or "Obsidian Glass")
+    Loader.Show(sg, tm, opts)
+    tm:Destroy()
+    sg:Destroy()
 end
 
 function Akyris:Notify(opts)

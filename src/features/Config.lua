@@ -43,7 +43,19 @@ local function encodeValue(val)
             name = val.Name,
         }
     elseif t == "table" then
-        if val.__type then
+        if val.__type == "Color3A" then
+            local col = val.color
+            if typeof(col) == "Color3" then
+                return {
+                    __type = "Color3A",
+                    r = Services.Round(col.R, 4),
+                    g = Services.Round(col.G, 4),
+                    b = Services.Round(col.B, 4),
+                    a = Services.Round(Services.Clamp(tonumber(val.alpha) or 1, 0, 1), 4),
+                }
+            end
+            return val
+        elseif val.__type then
             return val
         end
         local out = {}
@@ -63,6 +75,12 @@ local function decodeValue(val)
     end
     if val.__type == "Color3" then
         return Color3.new(val.r or 1, val.g or 1, val.b or 1)
+    elseif val.__type == "Color3A" then
+        return {
+            __type = "Color3A",
+            color = Color3.new(val.r or 1, val.g or 1, val.b or 1),
+            alpha = Services.Clamp(tonumber(val.a) or 1, 0, 1),
+        }
     elseif val.__type == "EnumItem" then
         if val.enumType == "KeyCode" and Enum.KeyCode[val.name] then
             return Enum.KeyCode[val.name]
@@ -105,7 +123,27 @@ function Config:Register(flag, entry)
     if type(flag) ~= "string" or flag == "" then
         return
     end
+    if entry and entry.Default == nil and type(entry.Get) == "function" then
+        local ok, def = pcall(entry.Get)
+        if ok then
+            entry.Default = def
+        end
+    end
     self._registry[flag] = entry
+end
+
+function Config:ResetToDefaults(silent)
+    local count = 0
+    for flag, entry in pairs(self._registry) do
+        -- Skip internal UI theme flags unless user wants full reset
+        if entry and entry.Default ~= nil and type(entry.Set) == "function" and not tostring(flag):match("^_Akyris") then
+            local ok = pcall(entry.Set, entry.Default, silent == true)
+            if ok then
+                count += 1
+            end
+        end
+    end
+    return true, count
 end
 
 function Config:Unregister(flag)
@@ -128,7 +166,7 @@ function Config:Serialize()
     local payload = {
         __meta = {
             library = "Akyris Hub UI",
-            version = "2.1.0",
+            version = "1.0",
             savedAt = os.time and os.time() or 0,
         },
         flags = {},
