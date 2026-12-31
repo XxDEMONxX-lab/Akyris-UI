@@ -15,7 +15,7 @@
 - **Damped Spring Physics Engine** — Zero-idle-CPU `RenderStepped` harmonic oscillator springs powering switches, sliding tab indicator bar, collapsible sidebar rail, segmented pills, sub-tabs, progress bars, dropdown expansion, slider thumbs, drag/resize, and toast slide-ins.
 - **Animated Splash / Hub Loader** — Pre-window glass loader (`Loader = { ... }` or `Akyris:ShowLoader(...)`) with pulsing prism emblem, live status steps, and smooth progress bar.
 - **64 Full Theme Presets + Custom Accent** — Complete dark, OLED, iconic dev (*Dracula*, *Tokyo Night*, *Nord Frost*, *Catppuccin Mocha*, *Gruvbox Dark*, *Monokai Pro*, *Synthwave 84*, *One Dark*, *Everforest*), vibrant accent, and bright light/pastel themes with clean solid accents (no gradient chrome), searchable right inside `Settings` (`Theme Preset (64)`).
-- **Custom Logo (`rbxassetid://89401180169590`)** — Displayed across topbar, minimize pill, watermark, keybinds HUD, splash loader, and key system (overrideable via `options.Logo`).
+- **Built-in Red "A" Logo** — Pure-UI obsidian-crimson rounded tile with a crisp red `"A"` mark and underline bar (loads instantly with zero asset failures; still overrideable via `options.Logo = "rbxassetid://..."`).
 - **Command Palette (`Ctrl+K`) with Auto-Scroll** — Spotlight search across every tab/section/element, smoothly scrolling off-screen matches into view before pulse-highlighting them.
 - **Collapsible Sidebar Rail + Mobile Bottom Dock** — Spring-toggle `190px ↔ 58px` icon rail on desktop, plus automatic horizontal bottom icon dock on narrow viewports (`< 700px`).
 - **Floating HSV+Alpha ColorPicker Popover** — Inline color swatches on toggles (`Toggle:AddColorPicker`) open a full floating HSV + Alpha + Hex + Preset picker right beside the row.

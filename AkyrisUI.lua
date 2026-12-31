@@ -1050,10 +1050,11 @@ __AkyrisModules["core/Icons"] = function(require)
         return holder, ring, stroke, handle
     end
 
-    -- Default Akyris Hub logo asset ID (overrideable via Window options.Logo)
-    Icons.DefaultLogo = "rbxassetid://89401180169590"
+    -- Default Akyris Hub logo is a built-in pure-UI Red "A" emblem (loads instantly, zero asset failures).
+    -- Pass options.Logo = "rbxassetid://..." to override with a custom image.
+    Icons.DefaultLogo = nil
 
-    -- Build the Akyris Hub emblem using asset 89401180169590 with a clean solid accent glow
+    -- Build the Akyris Hub Red "A" emblem (pure UI primitives, crisp at any size)
     function Icons.BuildLogo(parent, accent, size, customLogo)
         -- Backward-compat: tolerate callers passing (parent, accent, unused, size, customLogo)
         if typeof(size) == "Color3" then
@@ -1061,28 +1062,35 @@ __AkyrisModules["core/Icons"] = function(require)
             customLogo = nil
         end
         size = size or 22
-        local logoId = customLogo or Icons.DefaultLogo
-        if type(logoId) == "number" or (type(logoId) == "string" and logoId:match("^%d+$")) then
-            logoId = "rbxassetid://" .. tostring(logoId)
-        end
+
+        local redPrimary = Color3.fromRGB(239, 68, 68)   -- Vibrant Red
+        local redBright = Color3.fromRGB(248, 82, 82)    -- Crisp Bright Red
+        local redDark = Color3.fromRGB(28, 10, 14)       -- Deep Obsidian-Crimson tile
 
         local holder = Services.Create("Frame", {
             Name = "AkyrisLogo",
-            BackgroundTransparency = 1,
+            BackgroundColor3 = redDark,
+            BackgroundTransparency = 0.06,
+            BorderSizePixel = 0,
             Size = UDim2.fromOffset(size, size),
             AnchorPoint = Vector2.new(0.5, 0.5),
             Position = UDim2.fromScale(0.5, 0.5),
             Parent = parent,
+        }, {
+            Services.Corner(math.max(4, math.floor(size * 0.28))),
         })
 
-        -- Clean subtle solid accent backing behind the logo
+        local stroke = Services.Stroke(redPrimary, math.max(1, size >= 28 and 1.4 or 1), 0.22)
+        stroke.Parent = holder
+
+        -- Soft red inner glow backing
         local glowBg = Services.Create("Frame", {
             Name = "LogoGlow",
             AnchorPoint = Vector2.new(0.5, 0.5),
             Position = UDim2.fromScale(0.5, 0.5),
             Size = UDim2.fromScale(1, 1),
-            BackgroundColor3 = accent or Color3.fromRGB(139, 92, 246),
-            BackgroundTransparency = 0.80,
+            BackgroundColor3 = redPrimary,
+            BackgroundTransparency = 0.84,
             BorderSizePixel = 0,
             ZIndex = 1,
             Parent = holder,
@@ -1090,23 +1098,63 @@ __AkyrisModules["core/Icons"] = function(require)
             Services.Corner(math.max(4, math.floor(size * 0.28))),
         })
 
-        -- Crisp rounded logo image (true colors preserved)
-        local img = Services.Create("ImageLabel", {
-            Name = "LogoImage",
-            AnchorPoint = Vector2.new(0.5, 0.5),
-            Position = UDim2.fromScale(0.5, 0.5),
-            Size = UDim2.fromScale(0.94, 0.94),
+        local logoId = customLogo or Icons.DefaultLogo
+        if logoId then
+            if type(logoId) == "number" or (type(logoId) == "string" and logoId:match("^%d+$")) then
+                logoId = "rbxassetid://" .. tostring(logoId)
+            end
+            local img = Services.Create("ImageLabel", {
+                Name = "LogoImage",
+                AnchorPoint = Vector2.new(0.5, 0.5),
+                Position = UDim2.fromScale(0.5, 0.5),
+                Size = UDim2.fromScale(0.92, 0.92),
+                BackgroundTransparency = 1,
+                Image = logoId,
+                ImageColor3 = Color3.fromRGB(255, 255, 255),
+                ScaleType = Enum.ScaleType.Fit,
+                ZIndex = 2,
+                Parent = holder,
+            }, {
+                Services.Corner(math.max(3, math.floor(size * 0.24))),
+            })
+            return holder, glowBg, img
+        end
+
+        -- Crisp bold geometric Red "A" lettermark
+        local letter = Services.Create("TextLabel", {
+            Name = "LogoLetter",
             BackgroundTransparency = 1,
-            Image = logoId,
-            ImageColor3 = Color3.fromRGB(255, 255, 255),
-            ScaleType = Enum.ScaleType.Fit,
+            AnchorPoint = Vector2.new(0.5, 0.5),
+            Position = UDim2.new(0.5, 0, 0.5, size >= 24 and 0 or 0),
+            Size = UDim2.fromScale(1, 1),
+            Font = Enum.Font.GothamBlack,
+            Text = "A",
+            TextSize = math.max(11, math.floor(size * 0.72 + 0.5)),
+            TextColor3 = redBright,
+            TextXAlignment = Enum.TextXAlignment.Center,
+            TextYAlignment = Enum.TextYAlignment.Center,
             ZIndex = 2,
             Parent = holder,
-        }, {
-            Services.Corner(math.max(3, math.floor(size * 0.24))),
         })
 
-        return holder, glowBg, img
+        -- Subtle red accent underline bar beneath the "A" on larger tiles
+        if size >= 22 then
+            Services.Create("Frame", {
+                Name = "LogoUnderline",
+                AnchorPoint = Vector2.new(0.5, 1),
+                Position = UDim2.new(0.5, 0, 1, -math.max(2, math.floor(size * 0.1))),
+                Size = UDim2.new(0.46, 0, 0, math.max(1.5, math.floor(size * 0.07))),
+                BackgroundColor3 = redPrimary,
+                BackgroundTransparency = 0.15,
+                BorderSizePixel = 0,
+                ZIndex = 3,
+                Parent = holder,
+            }, {
+                Services.Corner(99),
+            })
+        end
+
+        return holder, glowBg, letter
     end
 
     -- Resolves an icon specifier (asset ID, URL, or alias) into a clean UI element inside parent
@@ -7183,11 +7231,7 @@ __AkyrisModules["Akyris"] = function(require)
             Services.Corner(8),
         })
         themeMgr:Bind(logoBox, "BackgroundColor3", "SurfaceElevated")
-        local logoStroke = Services.Stroke(themeMgr.Current.Accent, 1, 0.62)
-        logoStroke.Parent = logoBox
-        themeMgr:Bind(logoStroke, "Color", "Accent")
-        local _, logoOuter = Icons.BuildLogo(logoBox, themeMgr.Current.Accent, 24, options.Logo)
-        themeMgr:Bind(logoOuter, "BackgroundColor3", "Accent")
+        Icons.BuildLogo(logoBox, themeMgr.Current.Accent, 28, options.Logo)
 
         local titleWrap = Services.Create("Frame", {
             BackgroundTransparency = 1,

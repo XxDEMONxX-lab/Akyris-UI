@@ -354,11 +354,7 @@ function Akyris:CreateWindow(options)
         Services.Corner(8),
     })
     themeMgr:Bind(logoBox, "BackgroundColor3", "SurfaceElevated")
-    local logoStroke = Services.Stroke(themeMgr.Current.Accent, 1, 0.62)
-    logoStroke.Parent = logoBox
-    themeMgr:Bind(logoStroke, "Color", "Accent")
-    local _, logoOuter = Icons.BuildLogo(logoBox, themeMgr.Current.Accent, 24, options.Logo)
-    themeMgr:Bind(logoOuter, "BackgroundColor3", "Accent")
+    Icons.BuildLogo(logoBox, themeMgr.Current.Accent, 28, options.Logo)
 
     local titleWrap = Services.Create("Frame", {
         BackgroundTransparency = 1,
