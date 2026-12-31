@@ -1,7 +1,7 @@
 --[[
-    Akyris Hub UI — Theme & Multi-Stop Gradient Engine (Private / Internal)
-    10 handcrafted palettes with 3-stop aurora gradients (Accent → Secondary → Tertiary)
-    and live reactive binding so theme/accent switches re-tint every surface & gradient.
+    Akyris Hub UI — Theme Engine (Private / Internal)
+    64 handcrafted full theme presets with clean solid accent colors and
+    matching tinted surfaces. Live reactive binding updates every element smoothly.
 ]]
 
 local Services = require("core/Services")
@@ -9,467 +9,180 @@ local Animation = require("core/Animation")
 
 local Themes = {}
 
-function Themes.GradientSequence(theme)
-    local a1 = theme.Accent or Color3.fromRGB(139, 92, 246)
-    local a2 = theme.AccentSecondary or Color3.fromRGB(56, 189, 248)
-    local a3 = theme.AccentTertiary or a2
-    return ColorSequence.new({
-        ColorSequenceKeypoint.new(0, a1),
-        ColorSequenceKeypoint.new(0.5, a2),
-        ColorSequenceKeypoint.new(1, a3),
-    })
-end
-
-function Themes.ApplyGradient(instance, themeMgr, rotation)
-    if not instance or not themeMgr then
-        return nil
-    end
-    local grad = Services.Create("UIGradient", {
-        Color = Themes.GradientSequence(themeMgr.Current),
-        Rotation = rotation or 0,
-        Parent = instance,
-    })
-    themeMgr:Listen(function(cur)
-        if grad and grad.Parent then
-            grad.Color = Themes.GradientSequence(cur)
-        end
-    end)
-    return grad
-end
-
-Themes.Presets = {
-    ["Obsidian Glass"] = {
-        Name = "Obsidian Glass",
-        Accent = Color3.fromRGB(139, 92, 246),          -- Electric Violet
-        AccentSecondary = Color3.fromRGB(56, 189, 248), -- Ice Cyan
-        AccentTertiary = Color3.fromRGB(236, 72, 153),  -- Orchid Pink
-        AccentHover = Color3.fromRGB(157, 118, 250),
-        AccentDark = Color3.fromRGB(76, 48, 150),
-
-        Background = Color3.fromRGB(10, 11, 16),
-        Sidebar = Color3.fromRGB(13, 15, 22),
-        Topbar = Color3.fromRGB(14, 16, 24),
-        Surface = Color3.fromRGB(19, 22, 32),
-        SurfaceElevated = Color3.fromRGB(25, 29, 42),
-        SurfaceHover = Color3.fromRGB(32, 37, 54),
-        Input = Color3.fromRGB(14, 16, 24),
-
-        Border = Color3.fromRGB(255, 255, 255),
-        BorderTransparency = 0.90,
-        BorderStrongTransparency = 0.78,
-
-        Text = Color3.fromRGB(244, 246, 252),
-        TextMuted = Color3.fromRGB(156, 164, 188),
-        TextDim = Color3.fromRGB(104, 112, 138),
-
-        Success = Color3.fromRGB(52, 211, 153),
-        Warning = Color3.fromRGB(251, 191, 36),
-        Danger = Color3.fromRGB(248, 113, 113),
-        Info = Color3.fromRGB(96, 165, 250),
-
-        GlassTransparency = 0.08,
-        GlowTransparency = 0.82,
-    },
-
-    ["Aurora Prism"] = {
-        Name = "Aurora Prism",
-        Accent = Color3.fromRGB(99, 102, 241),          -- Electric Indigo
-        AccentSecondary = Color3.fromRGB(34, 211, 238), -- Neon Cyan
-        AccentTertiary = Color3.fromRGB(52, 211, 153),  -- Mint Emerald
-        AccentHover = Color3.fromRGB(129, 140, 248),
-        AccentDark = Color3.fromRGB(55, 48, 163),
-
-        Background = Color3.fromRGB(8, 12, 18),
-        Sidebar = Color3.fromRGB(11, 16, 25),
-        Topbar = Color3.fromRGB(12, 18, 28),
-        Surface = Color3.fromRGB(16, 23, 36),
-        SurfaceElevated = Color3.fromRGB(22, 31, 48),
-        SurfaceHover = Color3.fromRGB(29, 41, 62),
-        Input = Color3.fromRGB(11, 17, 26),
-
-        Border = Color3.fromRGB(165, 243, 252),
-        BorderTransparency = 0.89,
-        BorderStrongTransparency = 0.75,
-
-        Text = Color3.fromRGB(240, 253, 255),
-        TextMuted = Color3.fromRGB(152, 178, 200),
-        TextDim = Color3.fromRGB(96, 124, 148),
-
-        Success = Color3.fromRGB(52, 211, 153),
-        Warning = Color3.fromRGB(251, 191, 36),
-        Danger = Color3.fromRGB(251, 113, 133),
-        Info = Color3.fromRGB(34, 211, 238),
-
-        GlassTransparency = 0.08,
-        GlowTransparency = 0.80,
-    },
-
-    ["Cyber Violet"] = {
-        Name = "Cyber Violet",
-        Accent = Color3.fromRGB(217, 70, 239),          -- Neon Fuchsia
-        AccentSecondary = Color3.fromRGB(129, 140, 248),-- Indigo Pulse
-        AccentTertiary = Color3.fromRGB(56, 189, 248),  -- Electric Sky
-        AccentHover = Color3.fromRGB(232, 105, 248),
-        AccentDark = Color3.fromRGB(112, 26, 117),
-
-        Background = Color3.fromRGB(12, 9, 19),
-        Sidebar = Color3.fromRGB(16, 12, 25),
-        Topbar = Color3.fromRGB(18, 13, 28),
-        Surface = Color3.fromRGB(24, 18, 37),
-        SurfaceElevated = Color3.fromRGB(33, 24, 50),
-        SurfaceHover = Color3.fromRGB(43, 31, 64),
-        Input = Color3.fromRGB(16, 12, 25),
-
-        Border = Color3.fromRGB(232, 180, 255),
-        BorderTransparency = 0.88,
-        BorderStrongTransparency = 0.74,
-
-        Text = Color3.fromRGB(248, 244, 255),
-        TextMuted = Color3.fromRGB(172, 156, 198),
-        TextDim = Color3.fromRGB(116, 98, 144),
-
-        Success = Color3.fromRGB(52, 211, 153),
-        Warning = Color3.fromRGB(251, 191, 36),
-        Danger = Color3.fromRGB(251, 113, 133),
-        Info = Color3.fromRGB(129, 140, 248),
-
-        GlassTransparency = 0.07,
-        GlowTransparency = 0.79,
-    },
-
-    ["Sunset Vapor"] = {
-        Name = "Sunset Vapor",
-        Accent = Color3.fromRGB(251, 113, 133),         -- Coral Pink
-        AccentSecondary = Color3.fromRGB(245, 158, 11), -- Warm Amber
-        AccentTertiary = Color3.fromRGB(168, 85, 247),  -- Violet Dusk
-        AccentHover = Color3.fromRGB(253, 144, 160),
-        AccentDark = Color3.fromRGB(136, 19, 55),
-
-        Background = Color3.fromRGB(15, 10, 16),
-        Sidebar = Color3.fromRGB(20, 14, 22),
-        Topbar = Color3.fromRGB(22, 15, 24),
-        Surface = Color3.fromRGB(29, 20, 32),
-        SurfaceElevated = Color3.fromRGB(39, 26, 42),
-        SurfaceHover = Color3.fromRGB(50, 34, 54),
-        Input = Color3.fromRGB(20, 13, 21),
-
-        Border = Color3.fromRGB(253, 186, 116),
-        BorderTransparency = 0.89,
-        BorderStrongTransparency = 0.75,
-
-        Text = Color3.fromRGB(255, 245, 240),
-        TextMuted = Color3.fromRGB(196, 164, 172),
-        TextDim = Color3.fromRGB(136, 104, 116),
-
-        Success = Color3.fromRGB(52, 211, 153),
-        Warning = Color3.fromRGB(251, 191, 36),
-        Danger = Color3.fromRGB(244, 63, 94),
-        Info = Color3.fromRGB(168, 85, 247),
-
-        GlassTransparency = 0.07,
-        GlowTransparency = 0.79,
-    },
-
-    ["Neon Tokyo"] = {
-        Name = "Neon Tokyo",
-        Accent = Color3.fromRGB(236, 72, 153),          -- Hot Magenta
-        AccentSecondary = Color3.fromRGB(139, 92, 246), -- Electric Purple
-        AccentTertiary = Color3.fromRGB(6, 182, 212),   -- Cyber Cyan
-        AccentHover = Color3.fromRGB(244, 114, 182),
-        AccentDark = Color3.fromRGB(131, 24, 67),
-
-        Background = Color3.fromRGB(9, 8, 17),
-        Sidebar = Color3.fromRGB(13, 11, 24),
-        Topbar = Color3.fromRGB(15, 12, 27),
-        Surface = Color3.fromRGB(21, 17, 36),
-        SurfaceElevated = Color3.fromRGB(29, 23, 49),
-        SurfaceHover = Color3.fromRGB(39, 31, 64),
-        Input = Color3.fromRGB(13, 11, 24),
-
-        Border = Color3.fromRGB(249, 168, 212),
-        BorderTransparency = 0.88,
-        BorderStrongTransparency = 0.73,
-
-        Text = Color3.fromRGB(253, 242, 248),
-        TextMuted = Color3.fromRGB(178, 158, 206),
-        TextDim = Color3.fromRGB(118, 98, 148),
-
-        Success = Color3.fromRGB(45, 212, 191),
-        Warning = Color3.fromRGB(251, 191, 36),
-        Danger = Color3.fromRGB(244, 63, 94),
-        Info = Color3.fromRGB(6, 182, 212),
-
-        GlassTransparency = 0.07,
-        GlowTransparency = 0.77,
-    },
-
-    ["Royal Gold"] = {
-        Name = "Royal Gold",
-        Accent = Color3.fromRGB(251, 191, 36),          -- Rich Gold
-        AccentSecondary = Color3.fromRGB(249, 115, 22), -- Molten Amber
-        AccentTertiary = Color3.fromRGB(225, 29, 72),   -- Ruby Crimson
-        AccentHover = Color3.fromRGB(252, 211, 77),
-        AccentDark = Color3.fromRGB(146, 64, 14),
-
-        Background = Color3.fromRGB(13, 11, 9),
-        Sidebar = Color3.fromRGB(18, 15, 12),
-        Topbar = Color3.fromRGB(20, 17, 13),
-        Surface = Color3.fromRGB(27, 22, 18),
-        SurfaceElevated = Color3.fromRGB(36, 29, 23),
-        SurfaceHover = Color3.fromRGB(47, 38, 30),
-        Input = Color3.fromRGB(18, 15, 12),
-
-        Border = Color3.fromRGB(253, 230, 138),
-        BorderTransparency = 0.89,
-        BorderStrongTransparency = 0.75,
-
-        Text = Color3.fromRGB(255, 251, 235),
-        TextMuted = Color3.fromRGB(196, 176, 148),
-        TextDim = Color3.fromRGB(136, 116, 92),
-
-        Success = Color3.fromRGB(52, 211, 153),
-        Warning = Color3.fromRGB(251, 191, 36),
-        Danger = Color3.fromRGB(244, 63, 94),
-        Info = Color3.fromRGB(251, 146, 60),
-
-        GlassTransparency = 0.08,
-        GlowTransparency = 0.80,
-    },
-
-    ["Midnight Ocean"] = {
-        Name = "Midnight Ocean",
-        Accent = Color3.fromRGB(56, 189, 248),
-        AccentSecondary = Color3.fromRGB(45, 212, 191),
-        AccentTertiary = Color3.fromRGB(129, 140, 248),
-        AccentHover = Color3.fromRGB(98, 206, 252),
-        AccentDark = Color3.fromRGB(14, 90, 130),
-
-        Background = Color3.fromRGB(8, 13, 20),
-        Sidebar = Color3.fromRGB(11, 17, 27),
-        Topbar = Color3.fromRGB(12, 19, 30),
-        Surface = Color3.fromRGB(16, 25, 38),
-        SurfaceElevated = Color3.fromRGB(22, 34, 51),
-        SurfaceHover = Color3.fromRGB(28, 43, 64),
-        Input = Color3.fromRGB(11, 18, 28),
-
-        Border = Color3.fromRGB(186, 230, 253),
-        BorderTransparency = 0.89,
-        BorderStrongTransparency = 0.76,
-
-        Text = Color3.fromRGB(240, 249, 255),
-        TextMuted = Color3.fromRGB(148, 174, 196),
-        TextDim = Color3.fromRGB(94, 120, 144),
-
-        Success = Color3.fromRGB(45, 212, 191),
-        Warning = Color3.fromRGB(251, 191, 36),
-        Danger = Color3.fromRGB(248, 113, 113),
-        Info = Color3.fromRGB(56, 189, 248),
-
-        GlassTransparency = 0.08,
-        GlowTransparency = 0.81,
-    },
-
-    ["Emerald Frost"] = {
-        Name = "Emerald Frost",
-        Accent = Color3.fromRGB(16, 185, 129),
-        AccentSecondary = Color3.fromRGB(45, 212, 191),
-        AccentTertiary = Color3.fromRGB(56, 189, 248),
-        AccentHover = Color3.fromRGB(52, 211, 153),
-        AccentDark = Color3.fromRGB(6, 95, 70),
-
-        Background = Color3.fromRGB(9, 14, 13),
-        Sidebar = Color3.fromRGB(12, 19, 17),
-        Topbar = Color3.fromRGB(13, 21, 19),
-        Surface = Color3.fromRGB(18, 28, 25),
-        SurfaceElevated = Color3.fromRGB(24, 37, 33),
-        SurfaceHover = Color3.fromRGB(31, 47, 42),
-        Input = Color3.fromRGB(12, 20, 18),
-
-        Border = Color3.fromRGB(167, 243, 208),
-        BorderTransparency = 0.90,
-        BorderStrongTransparency = 0.78,
-
-        Text = Color3.fromRGB(236, 253, 245),
-        TextMuted = Color3.fromRGB(148, 178, 168),
-        TextDim = Color3.fromRGB(94, 126, 115),
-
-        Success = Color3.fromRGB(52, 211, 153),
-        Warning = Color3.fromRGB(251, 191, 36),
-        Danger = Color3.fromRGB(248, 113, 113),
-        Info = Color3.fromRGB(56, 189, 248),
-
-        GlassTransparency = 0.08,
-        GlowTransparency = 0.82,
-    },
-
-    ["Crimson Core"] = {
-        Name = "Crimson Core",
-        Accent = Color3.fromRGB(244, 63, 94),
-        AccentSecondary = Color3.fromRGB(251, 146, 60),
-        AccentTertiary = Color3.fromRGB(192, 38, 211),
-        AccentHover = Color3.fromRGB(251, 113, 133),
-        AccentDark = Color3.fromRGB(136, 19, 55),
-
-        Background = Color3.fromRGB(14, 10, 12),
-        Sidebar = Color3.fromRGB(19, 13, 16),
-        Topbar = Color3.fromRGB(21, 14, 18),
-        Surface = Color3.fromRGB(28, 19, 23),
-        SurfaceElevated = Color3.fromRGB(37, 25, 31),
-        SurfaceHover = Color3.fromRGB(48, 32, 40),
-        Input = Color3.fromRGB(19, 13, 16),
-
-        Border = Color3.fromRGB(254, 205, 211),
-        BorderTransparency = 0.90,
-        BorderStrongTransparency = 0.76,
-
-        Text = Color3.fromRGB(255, 241, 242),
-        TextMuted = Color3.fromRGB(186, 156, 164),
-        TextDim = Color3.fromRGB(130, 98, 108),
-
-        Success = Color3.fromRGB(52, 211, 153),
-        Warning = Color3.fromRGB(251, 191, 36),
-        Danger = Color3.fromRGB(244, 63, 94),
-        Info = Color3.fromRGB(96, 165, 250),
-
-        GlassTransparency = 0.08,
-        GlowTransparency = 0.81,
-    },
-
-    ["Solar Light"] = {
-        Name = "Solar Light",
-        Accent = Color3.fromRGB(99, 102, 241),
-        AccentSecondary = Color3.fromRGB(14, 165, 233),
-        AccentTertiary = Color3.fromRGB(236, 72, 153),
-        AccentHover = Color3.fromRGB(129, 140, 248),
-        AccentDark = Color3.fromRGB(67, 56, 202),
-
-        Background = Color3.fromRGB(244, 246, 251),
-        Sidebar = Color3.fromRGB(235, 239, 247),
-        Topbar = Color3.fromRGB(250, 251, 254),
-        Surface = Color3.fromRGB(255, 255, 255),
-        SurfaceElevated = Color3.fromRGB(241, 244, 251),
-        SurfaceHover = Color3.fromRGB(228, 233, 245),
-        Input = Color3.fromRGB(241, 244, 250),
-
-        Border = Color3.fromRGB(15, 23, 42),
-        BorderTransparency = 0.88,
-        BorderStrongTransparency = 0.78,
-
-        Text = Color3.fromRGB(15, 23, 42),
-        TextMuted = Color3.fromRGB(71, 85, 105),
-        TextDim = Color3.fromRGB(100, 116, 139),
-
-        Success = Color3.fromRGB(16, 185, 129),
-        Warning = Color3.fromRGB(217, 119, 6),
-        Danger = Color3.fromRGB(225, 29, 72),
-        Info = Color3.fromRGB(37, 99, 235),
-
-        GlassTransparency = 0.05,
-        GlowTransparency = 0.88,
-    },
-}
-
-Themes.Order = {
-    "Obsidian Glass",
-    "Aurora Prism",
-    "Cyber Violet",
-    "Sunset Vapor",
-    "Neon Tokyo",
-    "Royal Gold",
-    "Midnight Ocean",
-    "Emerald Frost",
-    "Crimson Core",
-    "Solar Light",
-}
-
--- 54 handcrafted 3-stop gradient color presets (Primary → Secondary → Tertiary)
 local function rgb(r, g, b)
     return Color3.fromRGB(r, g, b)
 end
 
-local _colorDefs = {
-    -- Violets & Purples (8)
-    { "Electric Violet",  rgb(139, 92, 246),  rgb(56, 189, 248),  rgb(236, 72, 153) },
-    { "Amethyst Haze",    rgb(168, 85, 247),  rgb(129, 140, 248), rgb(244, 114, 182) },
-    { "Royal Purple",     rgb(124, 58, 237),  rgb(192, 38, 211),  rgb(79, 70, 229) },
-    { "Grape Soda",       rgb(147, 51, 234),  rgb(217, 70, 239),  rgb(99, 102, 241) },
-    { "Lavender Mist",    rgb(196, 181, 253), rgb(165, 180, 252), rgb(249, 168, 212) },
-    { "Phantom Indigo",   rgb(79, 70, 229),   rgb(139, 92, 246),  rgb(56, 189, 248) },
-    { "Orchid Bloom",     rgb(217, 70, 239),  rgb(232, 121, 249), rgb(168, 85, 247) },
-    { "Midnight Plum",    rgb(107, 33, 168),  rgb(190, 24, 93),   rgb(67, 56, 202) },
+local function scaleColor(c, mult, add)
+    add = add or 0
+    return Color3.new(
+        math.clamp(c.R * mult + add, 0, 1),
+        math.clamp(c.G * mult + add, 0, 1),
+        math.clamp(c.B * mult + add, 0, 1)
+    )
+end
 
-    -- Blues & Cyans (8)
-    { "Ice Cyan",         rgb(34, 211, 238),  rgb(56, 189, 248),  rgb(129, 140, 248) },
-    { "Sapphire Glow",    rgb(37, 99, 235),   rgb(59, 130, 246),  rgb(34, 211, 238) },
-    { "Cobalt Wave",      rgb(29, 78, 216),   rgb(14, 165, 233),  rgb(45, 212, 191) },
-    { "Arctic Sky",       rgb(125, 211, 252), rgb(56, 189, 248),  rgb(165, 243, 252) },
-    { "Deep Azure",       rgb(2, 132, 199),   rgb(37, 99, 235),   rgb(99, 102, 241) },
-    { "Electric Blue",    rgb(59, 130, 246),  rgb(96, 165, 250),  rgb(168, 85, 247) },
-    { "Frost Glacier",    rgb(103, 232, 249), rgb(147, 197, 253), rgb(196, 181, 253) },
-    { "Cerulean Pulse",   rgb(14, 165, 233),  rgb(6, 182, 212),   rgb(52, 211, 153) },
+local function makeTheme(name, accent, base, borderTint, isLight)
+    local h, s, v = accent:ToHSV()
+    local accentHover = Color3.fromHSV(h, math.clamp(s * 0.88, 0, 1), math.clamp(v * 1.12, 0, 1))
+    local accentDark = Color3.fromHSV(h, math.clamp(s * 1.05, 0, 1), math.clamp(v * 0.45, 0, 1))
 
-    -- Greens & Emeralds (7)
-    { "Emerald Mint",     rgb(16, 185, 129),  rgb(45, 212, 191),  rgb(56, 189, 248) },
-    { "Jade Matrix",      rgb(5, 150, 105),   rgb(16, 185, 129),  rgb(132, 204, 22) },
-    { "Venom Lime",       rgb(132, 204, 22),  rgb(74, 222, 128),  rgb(34, 211, 238) },
-    { "Forest Glow",      rgb(22, 163, 74),   rgb(16, 185, 129),  rgb(20, 184, 166) },
-    { "Teal Lagoon",      rgb(20, 184, 166),  rgb(6, 182, 212),   rgb(59, 130, 246) },
-    { "Cyber Acid",       rgb(163, 230, 53),  rgb(52, 211, 153),  rgb(45, 212, 191) },
-    { "Seafoam Breeze",   rgb(110, 231, 183), rgb(94, 234, 212),  rgb(125, 211, 252) },
+    if isLight then
+        return {
+            Name = name,
+            Accent = accent,
+            AccentHover = accentHover,
+            AccentDark = accentDark,
 
-    -- Golds, Ambers & Oranges (7)
-    { "Liquid Gold",      rgb(251, 191, 36),  rgb(245, 158, 11),  rgb(253, 224, 71) },
-    { "Solar Flare",      rgb(249, 115, 22),  rgb(251, 191, 36),  rgb(239, 68, 68) },
-    { "Tangerine Glow",   rgb(251, 146, 60),  rgb(249, 115, 22),  rgb(244, 63, 94) },
-    { "Honey Amber",      rgb(245, 158, 11),  rgb(251, 146, 60),  rgb(253, 230, 138) },
-    { "Molten Copper",    rgb(234, 88, 12),   rgb(217, 119, 6),   rgb(225, 29, 72) },
-    { "Peach Sunset",     rgb(253, 186, 116), rgb(251, 113, 133), rgb(196, 181, 253) },
-    { "Sunburst",         rgb(250, 204, 21),  rgb(251, 146, 60),  rgb(244, 114, 182) },
+            Background = base,
+            Sidebar = scaleColor(base, 0.96),
+            Topbar = scaleColor(base, 1.0, 0.025),
+            Surface = rgb(255, 255, 255),
+            SurfaceElevated = scaleColor(base, 0.98),
+            SurfaceHover = scaleColor(base, 0.93),
+            Input = scaleColor(base, 0.95),
 
-    -- Reds, Roses & Pinks (8)
-    { "Crimson Pulse",    rgb(244, 63, 94),   rgb(251, 113, 133), rgb(192, 38, 211) },
-    { "Ruby Flame",       rgb(225, 29, 72),   rgb(239, 68, 68),   rgb(249, 115, 22) },
-    { "Blood Moon",       rgb(185, 28, 28),   rgb(225, 29, 72),   rgb(147, 51, 234) },
-    { "Sakura Pink",      rgb(244, 114, 182), rgb(251, 207, 232), rgb(196, 181, 253) },
-    { "Hot Magenta",      rgb(236, 72, 153),  rgb(217, 70, 239),  rgb(139, 92, 246) },
-    { "Coral Blush",      rgb(251, 113, 133), rgb(253, 164, 175), rgb(251, 146, 60) },
-    { "Flamingo Neon",    rgb(249, 100, 175), rgb(244, 63, 94),   rgb(251, 191, 36) },
-    { "Velvet Rose",      rgb(190, 18, 60),   rgb(236, 72, 153),  rgb(126, 34, 206) },
+            Border = borderTint or rgb(15, 23, 42),
+            BorderTransparency = 0.88,
+            BorderStrongTransparency = 0.78,
 
-    -- Neon & Synthwave (6)
-    { "Aurora Borealis",  rgb(52, 211, 153),  rgb(34, 211, 238),  rgb(139, 92, 246) },
-    { "Miami Vice",       rgb(244, 114, 182), rgb(34, 211, 238),  rgb(129, 140, 248) },
-    { "Hyperdrive",       rgb(236, 72, 153),  rgb(99, 102, 241),  rgb(34, 211, 238) },
-    { "Plasma Beam",      rgb(168, 85, 247),  rgb(236, 72, 153),  rgb(251, 146, 60) },
-    { "Cyberpunk",        rgb(250, 204, 21),  rgb(236, 72, 153),  rgb(6, 182, 212) },
-    { "Ultraviolet",      rgb(109, 40, 217),  rgb(217, 70, 239),  rgb(34, 211, 238) },
+            Text = rgb(15, 23, 42),
+            TextMuted = rgb(71, 85, 105),
+            TextDim = rgb(100, 116, 139),
 
-    -- Ice, Silver & Pastels (5)
-    { "Platinum Frost",   rgb(226, 232, 240), rgb(148, 163, 184), rgb(248, 250, 252) },
-    { "Pearl Opal",       rgb(241, 245, 249), rgb(196, 181, 253), rgb(165, 243, 252) },
-    { "Cotton Candy",     rgb(249, 168, 212), rgb(196, 181, 253), rgb(125, 211, 252) },
-    { "Mint Cream",       rgb(167, 243, 208), rgb(153, 246, 228), rgb(224, 242, 254) },
-    { "Starlight Silver", rgb(203, 213, 225), rgb(165, 180, 252), rgb(241, 245, 249) },
+            Success = rgb(16, 185, 129),
+            Warning = rgb(217, 119, 6),
+            Danger = rgb(225, 29, 72),
+            Info = rgb(37, 99, 235),
 
-    -- Obsidian & Special (5)
-    { "Void Eclipse",     rgb(99, 102, 241),  rgb(71, 85, 105),   rgb(14, 165, 233) },
-    { "Obsidian Ember",   rgb(239, 68, 68),   rgb(245, 158, 11),  rgb(82, 82, 91) },
-    { "Toxic Rain",       rgb(163, 230, 53),  rgb(16, 185, 129),  rgb(168, 85, 247) },
-    { "Dragon Fire",      rgb(220, 38, 38),   rgb(249, 115, 22),  rgb(250, 204, 21) },
-    { "Prism Rainbow",    rgb(244, 63, 94),   rgb(52, 211, 153),  rgb(99, 102, 241) },
+            GlassTransparency = 0.05,
+            GlowTransparency = 0.88,
+        }
+    end
+
+    return {
+        Name = name,
+        Accent = accent,
+        AccentHover = accentHover,
+        AccentDark = accentDark,
+
+        Background = base,
+        Sidebar = scaleColor(base, 1.0, 0.014),
+        Topbar = scaleColor(base, 1.0, 0.020),
+        Surface = scaleColor(base, 1.0, 0.036),
+        SurfaceElevated = scaleColor(base, 1.0, 0.062),
+        SurfaceHover = scaleColor(base, 1.0, 0.092),
+        Input = scaleColor(base, 1.0, 0.018),
+
+        Border = borderTint or rgb(255, 255, 255),
+        BorderTransparency = 0.90,
+        BorderStrongTransparency = 0.76,
+
+        Text = rgb(244, 246, 252),
+        TextMuted = rgb(158, 168, 192),
+        TextDim = rgb(106, 115, 140),
+
+        Success = rgb(52, 211, 153),
+        Warning = rgb(251, 191, 36),
+        Danger = rgb(248, 113, 113),
+        Info = rgb(96, 165, 250),
+
+        GlassTransparency = 0.08,
+        GlowTransparency = 0.82,
+    }
+end
+
+-- 64 handcrafted full theme presets (Original 10 + 54 additional presets)
+local _themeDefs = {
+    -- Core Originals (10)
+    { "Obsidian Glass",   rgb(139, 92, 246),  rgb(10, 11, 16),   rgb(255, 255, 255), false },
+    { "Aurora Prism",     rgb(99, 102, 241),  rgb(8, 12, 18),    rgb(165, 243, 252), false },
+    { "Cyber Violet",     rgb(217, 70, 239),  rgb(12, 9, 19),    rgb(232, 180, 255), false },
+    { "Sunset Vapor",     rgb(251, 113, 133), rgb(15, 10, 16),   rgb(253, 186, 116), false },
+    { "Neon Tokyo",       rgb(236, 72, 153),  rgb(9, 8, 17),     rgb(249, 168, 212), false },
+    { "Royal Gold",       rgb(251, 191, 36),  rgb(13, 11, 9),    rgb(253, 230, 138), false },
+    { "Midnight Ocean",   rgb(56, 189, 248),  rgb(8, 13, 20),    rgb(186, 230, 253), false },
+    { "Emerald Frost",    rgb(16, 185, 129),  rgb(9, 14, 13),    rgb(167, 243, 208), false },
+    { "Crimson Core",     rgb(244, 63, 94),   rgb(14, 10, 12),   rgb(254, 205, 211), false },
+    { "Solar Light",      rgb(99, 102, 241),  rgb(244, 246, 251), rgb(15, 23, 42),   true  },
+
+    -- Violets & Purples (7)
+    { "Electric Violet",  rgb(124, 58, 237),  rgb(11, 9, 18),    rgb(196, 181, 253), false },
+    { "Amethyst Haze",    rgb(168, 85, 247),  rgb(14, 10, 22),   rgb(216, 180, 254), false },
+    { "Royal Purple",     rgb(147, 51, 234),  rgb(13, 8, 20),    rgb(233, 213, 255), false },
+    { "Grape Soda",       rgb(162, 28, 175),  rgb(15, 9, 19),    rgb(240, 171, 252), false },
+    { "Lavender Mist",    rgb(196, 181, 253), rgb(13, 12, 21),   rgb(221, 214, 254), false },
+    { "Phantom Indigo",   rgb(79, 70, 229),   rgb(9, 10, 20),    rgb(165, 180, 252), false },
+    { "Midnight Plum",    rgb(107, 33, 168),  rgb(12, 7, 15),    rgb(216, 180, 254), false },
+
+    -- Blues & Cyans (7)
+    { "Ice Cyan",         rgb(34, 211, 238),  rgb(7, 13, 18),    rgb(165, 243, 252), false },
+    { "Sapphire Glow",    rgb(37, 99, 235),   rgb(8, 11, 22),    rgb(147, 197, 253), false },
+    { "Cobalt Wave",      rgb(29, 78, 216),   rgb(7, 10, 20),    rgb(191, 219, 254), false },
+    { "Arctic Sky",       rgb(125, 211, 252), rgb(9, 14, 21),    rgb(224, 242, 254), false },
+    { "Deep Azure",       rgb(2, 132, 199),   rgb(7, 12, 19),    rgb(186, 230, 253), false },
+    { "Frost Glacier",    rgb(103, 232, 249), rgb(9, 15, 20),    rgb(207, 250, 254), false },
+    { "Cerulean Pulse",   rgb(14, 165, 233),  rgb(8, 13, 19),    rgb(125, 211, 252), false },
+
+    -- Greens & Emeralds (6)
+    { "Jade Matrix",      rgb(5, 150, 105),   rgb(7, 14, 12),    rgb(110, 231, 183), false },
+    { "Venom Lime",       rgb(132, 204, 22),  rgb(10, 14, 8),    rgb(217, 249, 157), false },
+    { "Forest Glow",      rgb(22, 163, 74),   rgb(8, 14, 10),    rgb(134, 239, 172), false },
+    { "Teal Lagoon",      rgb(20, 184, 166),  rgb(7, 14, 15),    rgb(153, 246, 228), false },
+    { "Cyber Acid",       rgb(163, 230, 53),  rgb(11, 15, 9),    rgb(217, 249, 157), false },
+    { "Seafoam Breeze",   rgb(110, 231, 183), rgb(8, 15, 14),    rgb(167, 243, 208), false },
+
+    -- Golds, Ambers & Oranges (6)
+    { "Liquid Gold",      rgb(234, 179, 8),   rgb(14, 12, 8),    rgb(254, 240, 138), false },
+    { "Solar Flare",      rgb(249, 115, 22),  rgb(15, 10, 8),    rgb(253, 186, 116), false },
+    { "Tangerine Glow",   rgb(251, 146, 60),  rgb(15, 11, 9),    rgb(254, 215, 170), false },
+    { "Honey Amber",      rgb(245, 158, 11),  rgb(14, 11, 7),    rgb(253, 230, 138), false },
+    { "Molten Copper",    rgb(234, 88, 12),   rgb(16, 10, 8),    rgb(253, 186, 116), false },
+    { "Peach Sunset",     rgb(253, 186, 116), rgb(16, 11, 12),   rgb(254, 215, 170), false },
+
+    -- Reds, Roses & Pinks (7)
+    { "Ruby Flame",       rgb(225, 29, 72),   rgb(15, 8, 11),    rgb(253, 164, 175), false },
+    { "Blood Moon",       rgb(185, 28, 28),   rgb(14, 7, 8),     rgb(252, 165, 165), false },
+    { "Sakura Pink",      rgb(244, 114, 182), rgb(15, 10, 14),   rgb(251, 207, 232), false },
+    { "Hot Magenta",      rgb(236, 72, 153),  rgb(15, 8, 14),    rgb(249, 168, 212), false },
+    { "Coral Blush",      rgb(248, 113, 113), rgb(15, 10, 11),   rgb(254, 202, 202), false },
+    { "Flamingo Neon",    rgb(249, 100, 175), rgb(16, 9, 15),    rgb(251, 207, 232), false },
+    { "Velvet Rose",      rgb(190, 18, 60),   rgb(14, 7, 10),    rgb(253, 164, 175), false },
+
+    -- Iconic Dev & Aesthetic Palettes (9)
+    { "Dracula",          rgb(189, 147, 249), rgb(19, 20, 28),   rgb(248, 248, 242), false },
+    { "Tokyo Night",      rgb(122, 162, 247), rgb(14, 15, 24),   rgb(192, 202, 245), false },
+    { "Nord Frost",       rgb(136, 192, 208), rgb(18, 22, 29),   rgb(216, 222, 233), false },
+    { "Catppuccin Mocha", rgb(203, 166, 247), rgb(17, 17, 27),   rgb(205, 214, 244), false },
+    { "Gruvbox Dark",     rgb(250, 189, 47),  rgb(20, 18, 16),   rgb(235, 219, 178), false },
+    { "Monokai Pro",      rgb(255, 97, 136),  rgb(19, 17, 19),   rgb(252, 252, 250), false },
+    { "Synthwave 84",     rgb(255, 126, 219), rgb(18, 12, 28),   rgb(255, 176, 230), false },
+    { "One Dark",         rgb(97, 175, 239),  rgb(18, 20, 25),   rgb(171, 178, 191), false },
+    { "Everforest",       rgb(167, 192, 128), rgb(19, 23, 21),   rgb(211, 198, 170), false },
+
+    -- OLED, Stealth & Monochrome (6)
+    { "OLED Void",        rgb(255, 255, 255), rgb(4, 4, 6),      rgb(255, 255, 255), false },
+    { "Carbon Slate",     rgb(148, 163, 184), rgb(12, 14, 18),   rgb(226, 232, 240), false },
+    { "Platinum Frost",   rgb(226, 232, 240), rgb(13, 15, 20),   rgb(248, 250, 252), false },
+    { "Obsidian Ember",   rgb(239, 68, 68),   rgb(9, 9, 11),     rgb(252, 165, 165), false },
+    { "Phantom Gray",     rgb(161, 161, 170), rgb(11, 11, 13),   rgb(228, 228, 231), false },
+    { "Void Eclipse",     rgb(99, 102, 241),  rgb(5, 6, 10),     rgb(165, 180, 252), false },
+
+    -- Bright Light & Pastel Themes (6)
+    { "Snow Drift",       rgb(59, 130, 246),  rgb(247, 249, 252), rgb(15, 23, 42),   true  },
+    { "Rose Quartz",      rgb(225, 29, 72),   rgb(253, 242, 245), rgb(76, 5, 25),    true  },
+    { "Mint Cream",       rgb(16, 185, 129),  rgb(240, 252, 247), rgb(6, 78, 59),    true  },
+    { "Cotton Candy",     rgb(219, 39, 119),  rgb(252, 244, 250), rgb(80, 7, 36),    true  },
+    { "Sky Pastel",       rgb(2, 132, 199),   rgb(240, 248, 255), rgb(12, 74, 110),  true  },
+    { "Pearl Opal",       rgb(124, 58, 237),  rgb(246, 244, 252), rgb(46, 16, 101),  true  },
 }
 
-Themes.ColorPresets = {}
-Themes.ColorOrder = {}
-for _, def in ipairs(_colorDefs) do
-    local name, c1, c2, c3 = def[1], def[2], def[3], def[4]
-    Themes.ColorPresets[name] = {
-        Name = name,
-        Accent = c1,
-        AccentSecondary = c2,
-        AccentTertiary = c3,
-    }
-    table.insert(Themes.ColorOrder, name)
+Themes.Presets = {}
+Themes.Order = {}
+for _, def in ipairs(_themeDefs) do
+    local t = makeTheme(def[1], def[2], def[3], def[4], def[5])
+    Themes.Presets[def[1]] = t
+    table.insert(Themes.Order, def[1])
 end
 
 function Themes.CreateManager(initialTheme)
@@ -582,7 +295,7 @@ function Themes.CreateManager(initialTheme)
         return true
     end
 
-    function manager:SetAccent(color, secondary, tertiary)
+    function manager:SetAccent(color)
         if typeof(color) ~= "Color3" then
             return
         end
@@ -590,26 +303,7 @@ function Themes.CreateManager(initialTheme)
         local h, s, v = color:ToHSV()
         self.Current.AccentHover = Color3.fromHSV(h, math.clamp(s * 0.88, 0, 1), math.clamp(v * 1.12, 0, 1))
         self.Current.AccentDark = Color3.fromHSV(h, math.clamp(s * 1.05, 0, 1), math.clamp(v * 0.45, 0, 1))
-        if typeof(secondary) == "Color3" then
-            self.Current.AccentSecondary = secondary
-        else
-            self.Current.AccentSecondary = Color3.fromHSV((h + 0.11) % 1, math.clamp(s * 0.92, 0, 1), math.clamp(v * 1.05, 0, 1))
-        end
-        if typeof(tertiary) == "Color3" then
-            self.Current.AccentTertiary = tertiary
-        else
-            self.Current.AccentTertiary = Color3.fromHSV((h + 0.23) % 1, math.clamp(s * 0.90, 0, 1), math.clamp(v * 1.05, 0, 1))
-        end
         self:Apply(true)
-    end
-
-    function manager:SetColorPreset(nameOrTbl)
-        local preset = type(nameOrTbl) == "string" and Themes.ColorPresets[nameOrTbl] or nameOrTbl
-        if type(preset) ~= "table" or typeof(preset.Accent) ~= "Color3" then
-            return false
-        end
-        self:SetAccent(preset.Accent, preset.AccentSecondary, preset.AccentTertiary)
-        return true
     end
 
     function manager:SetTransparency(value)

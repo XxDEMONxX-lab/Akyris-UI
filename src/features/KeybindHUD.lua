@@ -57,7 +57,7 @@ function KeybindHUD.CreateManager(screenGui, themeMgr, maid, initialVisible)
         ZIndex = 742,
         Parent = header,
     })
-    Icons.BuildLogo(icoWrap, themeMgr.Current.Accent, themeMgr.Current.AccentSecondary, 16, nil, themeMgr.Current.AccentTertiary)
+    Icons.BuildLogo(icoWrap, themeMgr.Current.Accent, 16)
 
     local hTitle = Services.Create("TextLabel", {
         BackgroundTransparency = 1,

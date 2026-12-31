@@ -102,21 +102,13 @@ function KeySystem.Prompt(screenGui, themeManager, options, notifyMgr)
     local cardScale = Services.Create("UIScale", { Scale = 0.90, Parent = card })
     Services.Stroke(theme.Border, 1, 0.84).Parent = card
 
-    -- Ambient glow top gradient strip
+    -- Clean solid top accent strip
     Services.Create("Frame", {
-        BackgroundColor3 = Color3.fromRGB(255, 255, 255),
+        BackgroundColor3 = theme.Accent,
         BorderSizePixel = 0,
         Size = UDim2.new(1, 0, 0, 3),
         ZIndex = 953,
         Parent = card,
-    }, {
-        Services.Create("UIGradient", {
-            Color = ColorSequence.new({
-                ColorSequenceKeypoint.new(0, theme.Accent),
-                ColorSequenceKeypoint.new(0.5, theme.AccentSecondary),
-                ColorSequenceKeypoint.new(1, theme.AccentTertiary or theme.AccentSecondary),
-            }),
-        }),
     })
 
     local inner = Services.Create("Frame", {
@@ -150,7 +142,7 @@ function KeySystem.Prompt(screenGui, themeManager, options, notifyMgr)
         Services.Corner(10),
     })
     Services.Stroke(theme.Accent, 1, 0.58).Parent = logoWrap
-    Icons.BuildLogo(logoWrap, theme.Accent, theme.AccentSecondary, 30, options.Logo, theme.AccentTertiary)
+    Icons.BuildLogo(logoWrap, theme.Accent, 30, options.Logo)
 
     local titleCol = Services.Create("Frame", {
         BackgroundTransparency = 1,

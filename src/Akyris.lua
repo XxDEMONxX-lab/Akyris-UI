@@ -27,8 +27,6 @@ local Akyris = {
     Version = "1.0",
     Themes = Themes.Presets,
     ThemeOrder = Themes.Order,
-    ColorPresets = Themes.ColorPresets,
-    ColorOrder = Themes.ColorOrder,
     Flags = {},
     Elements = {},
 }
@@ -240,29 +238,17 @@ function Akyris:CreateWindow(options)
     mainStroke.Parent = main
     themeMgr:Bind(mainStroke, "Color", "Border")
 
-    -- Subtle specular top edge sheen
+    -- Clean solid accent top edge bar
     local topSheen = Services.Create("Frame", {
         Name = "TopSheen",
         Size = UDim2.new(1, 0, 0, 2),
-        BackgroundColor3 = Color3.fromRGB(255, 255, 255),
-        BackgroundTransparency = 0.25,
+        BackgroundColor3 = themeMgr.Current.Accent,
+        BackgroundTransparency = 0.15,
         BorderSizePixel = 0,
         ZIndex = 20,
         Parent = main,
     })
-    local topSheenGrad = Services.Create("UIGradient", {
-        Color = Themes.GradientSequence(themeMgr.Current),
-        Transparency = NumberSequence.new({
-            NumberSequenceKeypoint.new(0, 0.85),
-            NumberSequenceKeypoint.new(0.5, 0.0),
-            NumberSequenceKeypoint.new(1, 0.85),
-        }),
-        Parent = topSheen,
-    })
-    themeMgr:Listen(function(cur)
-        topSheen.BackgroundColor3 = Color3.fromRGB(255, 255, 255)
-        topSheenGrad.Color = Themes.GradientSequence(cur)
-    end)
+    themeMgr:Bind(topSheen, "BackgroundColor3", "Accent")
 
     -- Living ambient glass orbs inside background
     local orbLayer = Services.Create("Frame", {
@@ -286,7 +272,7 @@ function Akyris:CreateWindow(options)
         AnchorPoint = Vector2.new(0.5, 0.5),
         Position = UDim2.fromScale(0.84, 0.78),
         Size = UDim2.fromOffset(260, 260),
-        BackgroundColor3 = themeMgr.Current.AccentSecondary,
+        BackgroundColor3 = themeMgr.Current.Accent,
         BackgroundTransparency = 0.94,
         BorderSizePixel = 0,
         ZIndex = 10,
@@ -296,15 +282,15 @@ function Akyris:CreateWindow(options)
         AnchorPoint = Vector2.new(0.5, 0.5),
         Position = UDim2.fromScale(0.55, 0.14),
         Size = UDim2.fromOffset(220, 220),
-        BackgroundColor3 = themeMgr.Current.AccentTertiary or themeMgr.Current.AccentSecondary,
+        BackgroundColor3 = themeMgr.Current.Accent,
         BackgroundTransparency = 0.95,
         BorderSizePixel = 0,
         ZIndex = 10,
         Parent = orbLayer,
     }, { Services.Corner(999) })
     themeMgr:Bind(orb1, "BackgroundColor3", "Accent")
-    themeMgr:Bind(orb2, "BackgroundColor3", "AccentSecondary")
-    themeMgr:Bind(orb3, "BackgroundColor3", "AccentTertiary")
+    themeMgr:Bind(orb2, "BackgroundColor3", "Accent")
+    themeMgr:Bind(orb3, "BackgroundColor3", "Accent")
 
     local ambientEnabled = options.AmbientGlow ~= false
     local orbTime = 0
@@ -371,7 +357,7 @@ function Akyris:CreateWindow(options)
     local logoStroke = Services.Stroke(themeMgr.Current.Accent, 1, 0.62)
     logoStroke.Parent = logoBox
     themeMgr:Bind(logoStroke, "Color", "Accent")
-    local _, logoOuter = Icons.BuildLogo(logoBox, themeMgr.Current.Accent, themeMgr.Current.AccentSecondary, 24, options.Logo, themeMgr.Current.AccentTertiary)
+    local _, logoOuter = Icons.BuildLogo(logoBox, themeMgr.Current.Accent, 24, options.Logo)
     themeMgr:Bind(logoOuter, "BackgroundColor3", "Accent")
 
     local titleWrap = Services.Create("Frame", {
@@ -613,7 +599,7 @@ function Akyris:CreateWindow(options)
         Name = "ActiveTabBar",
         Position = UDim2.fromOffset(4, 18),
         Size = UDim2.fromOffset(3, 20),
-        BackgroundColor3 = Color3.fromRGB(255, 255, 255),
+        BackgroundColor3 = themeMgr.Current.Accent,
         BorderSizePixel = 0,
         Visible = false,
         ZIndex = 15,
@@ -621,7 +607,7 @@ function Akyris:CreateWindow(options)
     }, {
         Services.Corner(99),
     })
-    Themes.ApplyGradient(activeBar, themeMgr, 90)
+    themeMgr:Bind(activeBar, "BackgroundColor3", "Accent")
 
     local activeBarSpring = Animation.Spring.new(18, 360, 28, function(y)
         activeBar.Position = UDim2.fromOffset(4, math.floor(y + 0.5))
@@ -832,7 +818,7 @@ function Akyris:CreateWindow(options)
         ZIndex = 801,
         Parent = miniPill,
     })
-    Icons.BuildLogo(miniLogoWrap, themeMgr.Current.Accent, themeMgr.Current.AccentSecondary, 22, options.Logo, themeMgr.Current.AccentTertiary)
+    Icons.BuildLogo(miniLogoWrap, themeMgr.Current.Accent, 22, options.Logo)
 
     local miniText = Services.Create("TextLabel", {
         BackgroundTransparency = 1,
@@ -900,7 +886,7 @@ function Akyris:CreateWindow(options)
         ZIndex = 751,
         Parent = watermark,
     })
-    Icons.BuildLogo(wmLogo, themeMgr.Current.Accent, themeMgr.Current.AccentSecondary, 18, options.Logo, themeMgr.Current.AccentTertiary)
+    Icons.BuildLogo(wmLogo, themeMgr.Current.Accent, 18, options.Logo)
 
     local wmLabel = Services.Create("TextLabel", {
         BackgroundTransparency = 1,
@@ -2098,23 +2084,14 @@ function Akyris:CreateWindow(options)
 
         local themeSec = sTab:AddSection({ Name = "Appearance", Side = "Left" })
         themeSec:AddDropdown({
-            Name = "Theme Preset",
+            Name = "Theme Preset (" .. tostring(#Themes.Order) .. ")",
             Options = Themes.Order,
             Default = themeMgr.Name,
+            Searchable = true,
             Flag = "_AkyrisTheme",
+            Tooltip = "Search across 64 handcrafted theme presets",
             Callback = function(selected)
                 themeMgr:SetTheme(selected, true)
-            end,
-        })
-        themeSec:AddDropdown({
-            Name = "Gradient Color (" .. tostring(#Themes.ColorOrder) .. ")",
-            Options = Themes.ColorOrder,
-            Default = Themes.ColorOrder[1],
-            Searchable = true,
-            Flag = "_AkyrisColorPreset",
-            Tooltip = "Search across 54 handcrafted 3-stop gradient palettes",
-            Callback = function(selected)
-                themeMgr:SetColorPreset(selected)
             end,
         })
         themeSec:AddColorPicker({
@@ -2150,7 +2127,7 @@ function Akyris:CreateWindow(options)
         })
         themeSec:AddToggle({
             Name = "Ambient Glass Glow",
-            Description = "Soft animated gradient orbs inside shell",
+            Description = "Soft animated ambient glow orbs inside shell",
             Default = ambientEnabled,
             Flag = "_AkyrisAmbient",
             Callback = function(v)
@@ -2360,7 +2337,7 @@ function Akyris:CreateWindow(options)
                 Badge = "LATEST",
                 Notes = {
                     "Initial private Akyris Hub UI framework (v1.0)",
-                    "Damped spring physics, 6 live themes, Ctrl+K Command Palette",
+                    "Damped spring physics, 64 live themes, Ctrl+K Command Palette",
                     "Inline Toggle Keybind & floating HSV+Alpha ColorPicker popover",
                     "Reactive DependsOn visibility, Keybinds HUD, collapsible sidebar rail",
                     "Sub-Tabs, ProgressBar, StatCard, Segmented, Splash Loader & Mobile Dock",

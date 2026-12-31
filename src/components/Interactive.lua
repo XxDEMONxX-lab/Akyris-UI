@@ -144,23 +144,7 @@ function Interactive.AddSlider(container, ctx, options)
     }, {
         Services.Corner(99),
     })
-    local fillGrad = Services.Create("UIGradient", {
-        Color = ColorSequence.new({
-            ColorSequenceKeypoint.new(0, t.Accent),
-            ColorSequenceKeypoint.new(0.5, t.AccentSecondary),
-            ColorSequenceKeypoint.new(1, t.AccentTertiary or t.AccentSecondary),
-        }),
-        Parent = fill,
-    })
-    fill.BackgroundColor3 = Color3.fromRGB(255, 255, 255)
-    themeMgr:Listen(function(cur)
-        fill.BackgroundColor3 = Color3.fromRGB(255, 255, 255)
-        fillGrad.Color = ColorSequence.new({
-            ColorSequenceKeypoint.new(0, cur.Accent),
-            ColorSequenceKeypoint.new(0.5, cur.AccentSecondary),
-            ColorSequenceKeypoint.new(1, cur.AccentTertiary or cur.AccentSecondary),
-        })
-    end)
+    themeMgr:Bind(fill, "BackgroundColor3", "Accent")
 
     local thumb = Services.Create("Frame", {
         AnchorPoint = Vector2.new(0.5, 0.5),

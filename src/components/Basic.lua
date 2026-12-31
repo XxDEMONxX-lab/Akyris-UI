@@ -366,28 +366,7 @@ function Basic.AddButton(container, ctx, options)
     }, {
         Services.Corner(10),
     })
-    if style == "primary" or style == "accent" then
-        btn.BackgroundColor3 = Color3.fromRGB(255, 255, 255)
-        local btnGrad = Services.Create("UIGradient", {
-            Color = ColorSequence.new({
-                ColorSequenceKeypoint.new(0, t.Accent),
-                ColorSequenceKeypoint.new(0.5, t.AccentSecondary),
-                ColorSequenceKeypoint.new(1, t.AccentTertiary or t.AccentSecondary),
-            }),
-            Rotation = 15,
-            Parent = btn,
-        })
-        themeMgr:Listen(function(cur)
-            btn.BackgroundColor3 = Color3.fromRGB(255, 255, 255)
-            btnGrad.Color = ColorSequence.new({
-                ColorSequenceKeypoint.new(0, cur.Accent),
-                ColorSequenceKeypoint.new(0.5, cur.AccentSecondary),
-                ColorSequenceKeypoint.new(1, cur.AccentTertiary or cur.AccentSecondary),
-            })
-        end)
-    else
-        themeMgr:Bind(btn, "BackgroundColor3", bgToken)
-    end
+    themeMgr:Bind(btn, "BackgroundColor3", bgToken)
 
     local stroke = Services.Stroke(
         style == "default" and t.Border or Color3.fromRGB(255, 255, 255),
@@ -499,18 +478,7 @@ function Basic.AddButton(container, ctx, options)
 
     -- Hover / press scale feel
     local btnScale = Services.Create("UIScale", { Scale = 1, Parent = btn })
-    if style == "primary" or style == "accent" then
-        btn.MouseEnter:Connect(function()
-            Animation.Tween(btn, { BackgroundTransparency = 0.12 }, "Fast")
-            Animation.Tween(stroke, { Transparency = 0.45 }, "Fast")
-        end)
-        btn.MouseLeave:Connect(function()
-            Animation.Tween(btn, { BackgroundTransparency = 0 }, "Fast")
-            Animation.Tween(stroke, { Transparency = 0.78 }, "Fast")
-        end)
-    else
-        attachHover(btn, themeMgr, bgToken, bgHoverToken, style == "default" and stroke or nil)
-    end
+    attachHover(btn, themeMgr, bgToken, bgHoverToken, style == "default" and stroke or nil)
 
     local holding = false
     local holdToken = 0

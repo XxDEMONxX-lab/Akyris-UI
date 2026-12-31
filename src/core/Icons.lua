@@ -249,10 +249,15 @@ function Icons.BuildSearch(parent, color, size)
 end
 
 -- Default Akyris Hub logo asset ID (overrideable via Window options.Logo)
-Icons.DefaultLogo = "rbxassetid://84421264143743"
+Icons.DefaultLogo = "rbxassetid://89401180169590"
 
--- Build the Akyris Hub emblem using asset 84421264143743 with a subtle multi-stop gradient halo
-function Icons.BuildLogo(parent, accent, accent2, size, customLogo, accent3)
+-- Build the Akyris Hub emblem using asset 89401180169590 with a clean solid accent glow
+function Icons.BuildLogo(parent, accent, size, customLogo)
+    -- Backward-compat: tolerate callers passing (parent, accent, unused, size, customLogo)
+    if typeof(size) == "Color3" then
+        size = customLogo
+        customLogo = nil
+    end
     size = size or 22
     local logoId = customLogo or Icons.DefaultLogo
     if type(logoId) == "number" or (type(logoId) == "string" and logoId:match("^%d+$")) then
@@ -268,27 +273,19 @@ function Icons.BuildLogo(parent, accent, accent2, size, customLogo, accent3)
         Parent = parent,
     })
 
-    -- Subtle rounded multi-stop gradient glow backing behind the logo
+    -- Clean subtle solid accent backing behind the logo
     local glowBg = Services.Create("Frame", {
         Name = "LogoGlow",
         AnchorPoint = Vector2.new(0.5, 0.5),
         Position = UDim2.fromScale(0.5, 0.5),
         Size = UDim2.fromScale(1, 1),
         BackgroundColor3 = accent or Color3.fromRGB(139, 92, 246),
-        BackgroundTransparency = 0.78,
+        BackgroundTransparency = 0.80,
         BorderSizePixel = 0,
         ZIndex = 1,
         Parent = holder,
     }, {
         Services.Corner(math.max(4, math.floor(size * 0.28))),
-        Services.Create("UIGradient", {
-            Color = ColorSequence.new({
-                ColorSequenceKeypoint.new(0, accent or Color3.fromRGB(139, 92, 246)),
-                ColorSequenceKeypoint.new(0.5, accent2 or accent or Color3.fromRGB(56, 189, 248)),
-                ColorSequenceKeypoint.new(1, accent3 or accent2 or Color3.fromRGB(236, 72, 153)),
-            }),
-            Rotation = 45,
-        }),
     })
 
     -- Crisp rounded logo image (true colors preserved)

@@ -105,16 +105,6 @@ function Notify.CreateManager(screenGui, themeManager, maid)
         local stroke = Services.Stroke(theme.Border, 1, 0.84)
         stroke.Parent = card
 
-        -- Soft top glass sheen gradient
-        Services.Create("UIGradient", {
-            Color = ColorSequence.new({
-                ColorSequenceKeypoint.new(0, Color3.fromRGB(255, 255, 255)),
-                ColorSequenceKeypoint.new(1, Color3.fromRGB(215, 220, 235)),
-            }),
-            Rotation = 90,
-            Parent = card,
-        })
-
         -- Colored left accent bar
         Services.Create("Frame", {
             Name = "AccentBar",

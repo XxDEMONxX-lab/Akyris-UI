@@ -201,21 +201,19 @@ local dd1 = sec:AddDropdown({ Name = "D1", Options = { "A", "B" }, Default = "A"
 local dd2 = sec:AddDropdown({ Name = "D2", Options = { "X", "Y" }, Default = "X" })
 assert(dd1:Get() == "A" and dd2:Get() == "X", "Dropdown failed")
 
--- Verify 10 themes & 3-stop AccentTertiary gradients
-assert(#Akyris.ThemeOrder == 10, "Expected 10 themes, got " .. tostring(#Akyris.ThemeOrder))
+-- Verify 64 full solid-accent theme presets and removal of gradient ColorPresets
+assert(#Akyris.ThemeOrder == 64, "Expected 64 themes, got " .. tostring(#Akyris.ThemeOrder))
+assert(Akyris.ColorPresets == nil, "ColorPresets should be removed")
+assert(Akyris.ColorOrder == nil, "ColorOrder should be removed")
+assert(win.Theme.SetColorPreset == nil, "SetColorPreset should be removed")
 for _, tn in ipairs(Akyris.ThemeOrder) do
     assert(win.Theme:SetTheme(tn, true), "Theme failed: " .. tn)
-    assert(win.Theme.Current.AccentTertiary ~= nil, "Missing AccentTertiary in " .. tn)
+    assert(win.Theme.Current.Accent ~= nil, "Missing Accent in " .. tn)
+    assert(win.Theme.Current.AccentSecondary == nil, "Unexpected AccentSecondary in " .. tn)
+    assert(win.Theme.Current.AccentTertiary == nil, "Unexpected AccentTertiary in " .. tn)
 end
 win.Theme:SetAccent(Color3.fromRGB(236, 72, 153))
-assert(win.Theme.Current.AccentTertiary ~= nil, "SetAccent should set AccentTertiary")
-
--- Verify 50+ (54) 3-stop gradient color presets
-assert(#Akyris.ColorOrder >= 50, "Expected 50+ color presets, got " .. tostring(#Akyris.ColorOrder))
-for _, cn in ipairs(Akyris.ColorOrder) do
-    assert(win.Theme:SetColorPreset(cn), "ColorPreset failed: " .. cn)
-end
-assert(Akyris.ColorPresets["Aurora Borealis"] ~= nil, "Missing Aurora Borealis preset")
+assert(win.Theme.Current.AccentSecondary == nil and win.Theme.Current.AccentTertiary == nil, "SetAccent should stay solid")
 
 -- Sidebar Rail, Mobile Dock resize check, Settings, Changelog
 win:SetSidebarCollapsed(true)

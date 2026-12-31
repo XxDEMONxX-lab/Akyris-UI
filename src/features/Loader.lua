@@ -52,21 +52,13 @@ function Loader.Show(screenGui, themeMgr, options)
     local cardScale = Services.Create("UIScale", { Scale = 0.88, Parent = card })
     Services.Stroke(theme.Border, 1, 0.82).Parent = card
 
-    -- Top gradient sheen
+    -- Top accent strip
     Services.Create("Frame", {
         Size = UDim2.new(1, 0, 0, 3),
-        BackgroundColor3 = Color3.fromRGB(255, 255, 255),
+        BackgroundColor3 = theme.Accent,
         BorderSizePixel = 0,
         ZIndex = 963,
         Parent = card,
-    }, {
-        Services.Create("UIGradient", {
-            Color = ColorSequence.new({
-                ColorSequenceKeypoint.new(0, theme.Accent),
-                ColorSequenceKeypoint.new(0.5, theme.AccentSecondary),
-                ColorSequenceKeypoint.new(1, theme.AccentTertiary or theme.AccentSecondary),
-            }),
-        }),
     })
 
     local logoBox = Services.Create("Frame", {
@@ -80,7 +72,7 @@ function Loader.Show(screenGui, themeMgr, options)
         Services.Corner(12),
     })
     Services.Stroke(theme.Accent, 1, 0.55).Parent = logoBox
-    local logoHolder = Icons.BuildLogo(logoBox, theme.Accent, theme.AccentSecondary, 36, options.Logo, theme.AccentTertiary)
+    local logoHolder = Icons.BuildLogo(logoBox, theme.Accent, 36, options.Logo)
 
     Services.Create("TextLabel", {
         BackgroundTransparency = 1,
@@ -124,19 +116,12 @@ function Loader.Show(screenGui, themeMgr, options)
 
     local fill = Services.Create("Frame", {
         Size = UDim2.fromScale(0, 1),
-        BackgroundColor3 = Color3.fromRGB(255, 255, 255),
+        BackgroundColor3 = theme.Accent,
         BorderSizePixel = 0,
         ZIndex = 963,
         Parent = track,
     }, {
         Services.Corner(99),
-        Services.Create("UIGradient", {
-            Color = ColorSequence.new({
-                ColorSequenceKeypoint.new(0, theme.Accent),
-                ColorSequenceKeypoint.new(0.5, theme.AccentSecondary),
-                ColorSequenceKeypoint.new(1, theme.AccentTertiary or theme.AccentSecondary),
-            }),
-        }),
     })
 
     local pctLbl = Services.Create("TextLabel", {
