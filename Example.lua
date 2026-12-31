@@ -15,7 +15,6 @@
 ]]
 
 -- Universal loader across all Roblox executors (zero readfile required!)
--- Note: Since XxDEMONxX-lab/Akyris-UI is private, point UI_URL to your private/authenticated endpoint.
 local UI_URL = "https://raw.githubusercontent.com/XxDEMONxX-lab/Akyris-UI/main/AkyrisUI.min.lua"
 
 local function loadAkyris(url)

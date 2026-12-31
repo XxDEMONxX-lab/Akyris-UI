@@ -34,10 +34,14 @@
 
 ## Internal Usage (Akyris Hub Only)
 
-> **Private Repo Note:** `XxDEMONxX-lab/Akyris-UI` is set to **PRIVATE**. Unauthenticated `game:HttpGet("https://raw.githubusercontent.com/...")` only works for public repos — load `AkyrisUI.min.lua` via your private Akyris Hub loader/proxy, local executor file, or authenticated endpoint.
-
 ```lua
-local Akyris = loadstring(yourAkyrisLoader("AkyrisUI.min.lua"))()
+-- Universal loader (direct HttpGet, zero readfile required)
+local Akyris = loadstring(game:HttpGet(
+    "https://raw.githubusercontent.com/XxDEMONxX-lab/Akyris-UI/main/AkyrisUI.min.lua"
+))()
+
+-- Readable debug build:
+-- https://raw.githubusercontent.com/XxDEMONxX-lab/Akyris-UI/main/AkyrisUI.lua
 
 local Window = Akyris:CreateWindow({
     Name = "Akyris Hub",
